@@ -28,7 +28,8 @@ def CLEAR_MOD_HUN(gt, det):
     """
     td = 50 / 2.5  # distance threshold
 
-    F = int(max(gt[:, 0])) + 1
+    # Count frames from both matrices, so FPs in a trailing frame without GT are not dropped.
+    F = int(max(max(gt[:, 0]), max(det[:, 0]))) + 1
     N = int(max(det[:, 1])) + 1
     Fgt = int(max(gt[:, 0])) + 1
     Ngt = int(max(gt[:, 1])) + 1

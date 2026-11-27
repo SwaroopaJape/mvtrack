@@ -45,6 +45,19 @@ def pos_to_world(pos, root=DATA_ROOT):
   return get_base(root).get_worldcoord_from_pos(np.asarray(pos))
 
 
+def world_to_grid(world_xy, root=DATA_ROOT):
+  """World ground coords in cm -> float grid (x, y), shape (2,) or (2, N).
+
+  Unlike MVDet's get_worldgrid_from_worldcoord this does not cast to int (which truncates toward
+  zero and so maps slightly negative coords into the grid). Uses MVDet's worldgrid2worldcoord_mat.
+  """
+  w = np.asarray(world_xy, dtype=float)
+  single = w.ndim == 1
+  w = w.reshape(2, -1)
+  grid = np.linalg.inv(get_base(root).worldgrid2worldcoord_mat) @ np.vstack([w, np.ones(w.shape[1])])
+  return grid[:2, 0] if single else grid[:2]
+
+
 def world_to_pixel(world_xy, cam, root=DATA_ROOT):
   """World ground point(s) (Z=0, cm) -> pixel (u, v) in camera `cam` (0-based).
 
@@ -57,6 +70,18 @@ def world_to_pixel(world_xy, cam, root=DATA_ROOT):
     w = w.reshape(2, 1)
   uv = get_imagecoord_from_worldcoord(w, base.intrinsic_matrices[cam], base.extrinsic_matrices[cam])
   return uv[:, 0] if single else uv
+
+
+def camera_depth(world_xy, cam, root=DATA_ROOT):
+  """Depth (cm, along the optical axis) of ground point(s) (Z=0) in camera `cam`; > 0 means in front.
+
+  Same criterion as the model's sampling-grid valid mask (homogeneous w > 0), which agreed with it on
+  100% of BEV cells. Uses the third row of MVDet's [R | t].
+  """
+  w = np.asarray(world_xy, dtype=float).reshape(2, -1)
+  ext = get_base(root).extrinsic_matrices[cam]
+  depth = ext[2, 0] * w[0] + ext[2, 1] * w[1] + ext[2, 3]
+  return depth[0] if np.asarray(world_xy).ndim == 1 else depth
 
 
 def pixel_to_world(uv, cam, root=DATA_ROOT):

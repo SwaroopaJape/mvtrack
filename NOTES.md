@@ -38,3 +38,49 @@ All values below are taken from `mvdet/multiview_detector/datasets/Wildtrack.py`
   Here `P = [[0,1,0],[1,0,0],[0,0,1]]` swaps x and y, because the grid is ij-indexed but the
   warp works in image (column, row) order. `map_zoom = diag(1/4, 1/4, 1)` and
   `img_zoom = diag(4, 4, 1)`. The result is passed to `kornia.geometry.transform.warp_perspective`.
+
+## Late-fusion baseline (`baseline.py`)
+
+- **Detector:** pretrained Ultralytics `yolo26m` (COCO), person class only, CPU, inference size 1280
+  (long side), on each of the selected views independently. Raw boxes are cached down to conf 0.05.
+- **Projection:** each box's bottom-centre `((x1 + x2) / 2, y2)` is taken as the feet and mapped to the
+  ground with `H_k⁻¹` (`geometry.pixel_to_world`). Points outside the 480 × 1440 grid are dropped
+  (float grid coordinates, so slightly negative ones are not truncated into the grid).
+- **Fusion:** greedy, in world cm. Points are sorted by confidence; the most confident unassigned point
+  absorbs every unassigned point within radius `r`, and the detection is their mean. Single-view
+  detections are kept. Output is MVDet's res format `frame grid_x grid_y`.
+- **Tuning:** confidence threshold and `r` by grid search on 40 train frames (every 9th of frames
+  0–1795), maximising MODA; the test split is scored once with the chosen values. The same values are
+  used for camera subsets (`--cams`).
+
+## Tracker (`tracker.py`)
+
+- **State and units:** ground plane, metres (grid → cm via `geometry.grid_to_world`, then / 100).
+  State `[x, y, vx, vy]`; one step is one annotated frame, `dt = 0.5 s` (annotations every 5 frame
+  indices, 2 fps).
+- **Kalman filter (constant velocity):**
+  `F = [[1,0,dt,0],[0,1,0,dt],[0,0,1,0],[0,0,0,1]]`, `H = [[1,0,0,0],[0,1,0,0]]`.
+  Process noise from white acceleration: `Q = G Gᵀ σ_a²` with `G = [[dt²/2,0],[0,dt²/2],[dt,0],[0,dt]]`,
+  `σ_a = 1 m/s²`. Measurement noise `R = σ_m² I`, `σ_m = 0.15 m`.
+  New tracks start at the detection with zero velocity, `P₀ = diag(σ_m², σ_m², 1.5², 1.5²)`.
+  Update uses the Joseph form `P = (I − KH) P (I − KH)ᵀ + K R Kᵀ`.
+- **Association:** cost = Euclidean distance between predicted track position and detection;
+  pairs farther than `gate_m` get cost 10⁶ and are rejected after `scipy.optimize.linear_sum_assignment`.
+- **Lifecycle:** an unmatched detection starts a tentative track; it is confirmed after `n_init` hits.
+  A tentative track is deleted on its first miss. A confirmed track coasts (predict only) on misses and
+  is deleted after more than `max_misses` consecutive misses. Output: confirmed tracks that were
+  matched in the current frame (coasting tracks are not output).
+- **Visibility-aware mode (`--vis-aware`):** `coverage(cell)` = number of active cameras whose image
+  contains the centre of the 10 cm map cell and that the cell is in front of (camera depth > 0, the same
+  criterion as the model's sampling-grid valid mask). With `c_max` = max coverage over the grid and
+  `s = c_max / max(coverage, 1)`:
+  - measurement noise at a detection: `R' = s · R` (also used for the initial position covariance);
+  - miss budget at a track's predicted position: `max_misses' = round(max_misses · min(s, 3))`.
+- **Tuning:** `gate_m ∈ {0.5, 0.75, 1, 1.5, 2}`, `n_init ∈ {1, 2, 3}`, `max_misses ∈ {0, 1, 2, 3, 5}`,
+  maximising mean IDF1 (1 m threshold) over 2 noise seeds on all 360 train frames, with detections made
+  from GT: Gaussian position noise σ = 0.15 m per axis, 10 % of people missed per frame, Poisson(1)
+  uniform false positives per frame on the 12 m × 36 m area. `σ_m`, `σ_a` are fixed, not tuned.
+- **Evaluation:** `motmetrics` with Euclidean ground distance; a GT–hypothesis pair can match only within
+  the threshold (1 m main, 0.5 m also reported). GT IDs are `personID` from `annotations_positions`,
+  keeping people visible in at least one camera (MVDet's `gt.txt` rule). MOTP is reported as the mean
+  matched distance and as `1 − d / threshold`.

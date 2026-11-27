@@ -3,7 +3,7 @@ import numpy as np
 from multiview_detector.evaluation.pyeval.CLEAR_MOD_HUN import CLEAR_MOD_HUN
 
 
-def evaluateDetection_py(res_fpath, gt_fpath, dataset_name):
+def evaluateDetection_py(res_fpath, gt_fpath, dataset_name, frames=None):
     """
     This is simply the python translation of a MATLAB　Evaluation tool used to evaluate detection result created by P. Dollar.
     Translated by Zicheng Duan
@@ -22,7 +22,9 @@ def evaluateDetection_py(res_fpath, gt_fpath, dataset_name):
     @param res_fpath: detection result file path
     @param gt_fpath: ground truth result file path
     @param dataset: dataset name, should be "WildTrack" or "MultiviewX"
-    @return: MODP, MODA, recall, precision
+    @param frames: frames to evaluate; defaults to every frame in the GT file. Frames with no
+        detections still count all their GT people as misses.
+    @return: recall, precision, MODA, MODP
     """
 
     # filename = res_fpath.split("/")
@@ -49,9 +51,13 @@ def evaluateDetection_py(res_fpath, gt_fpath, dataset_name):
     #         steps = 1
     #         frames = 399
 
-    gtRaw = np.loadtxt(gt_fpath)
-    detRaw = np.loadtxt(res_fpath)
-    frames = np.unique(detRaw[:, 0]) if detRaw.size else np.zeros(0)
+    # ndmin=2 keeps a one-row (or empty) file 2-D.
+    gtRaw = np.loadtxt(gt_fpath, ndmin=2)
+    detRaw = np.loadtxt(res_fpath, ndmin=2)
+    # Loop over the evaluated frames, not the frames that happen to have detections.
+    if frames is None:
+        frames = np.unique(gtRaw[:, 0])
+    frames = np.unique(np.asarray(frames, dtype=float))
     frame_ctr = 0
     gt_flag = True
     det_flag = True
@@ -59,8 +65,8 @@ def evaluateDetection_py(res_fpath, gt_fpath, dataset_name):
     gtAllMatrix = 0
     detAllMatrix = 0
     if detRaw is None or detRaw.shape[0] == 0:
-        MODP, MODA, recall, precision = 0, 0, 0, 0
-        return MODP, MODA, recall, precision
+        recall, precision, MODA, MODP = 0, 0, 0, 0
+        return recall, precision, MODA, MODP
 
     for t in frames:
         idxs = np.where(gtRaw[:, 0] == t)
@@ -92,6 +98,9 @@ def evaluateDetection_py(res_fpath, gt_fpath, dataset_name):
         else:
             detAllMatrix = np.concatenate((detAllMatrix, tmp_arr), axis=0)
         frame_ctr += 1
+    # No detections in any evaluated frame: every GT person is a miss.
+    if detAllMatrix.shape[0] == 0:
+        return 0, 0, 0, 0
     recall, precision, MODA, MODP = CLEAR_MOD_HUN(gtAllMatrix, detAllMatrix)
     return recall, precision, MODA, MODP
 

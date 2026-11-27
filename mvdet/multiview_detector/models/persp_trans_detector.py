@@ -29,6 +29,13 @@ class PerspTransDetector(nn.Module):
         # projection matrices: img feat -> map feat
         self.proj_mats = [torch.from_numpy(map_zoom_mat @ imgcoord2worldgrid_matrices[cam] @ img_zoom_mat)
                           for cam in range(self.num_cam)]
+        # float64 (num_cam, 3, 3) BEV cell -> image-feature pixel, and the feature -> full-res image pixel zoom,
+        # used to build per-sample grids when the images were cropped (--aug).
+        self.bev2feat_mats = torch.linalg.inv(torch.stack(self.proj_mats))
+        self.img_zoom_mat = torch.from_numpy(img_zoom_mat)
+        # Precomputed BEV->image sampling grids (num_cam, H, W, 2), fp32; derived from calibration, so not saved.
+        grids, self.valid_masks = self.create_sampling_grids()
+        self.register_buffer('sampling_grids', grids.to(self.device), persistent=False)
 
         if arch == 'vgg11':
             base = vgg11().features
@@ -46,6 +53,7 @@ class PerspTransDetector(nn.Module):
             out_channel = 512
         else:
             raise Exception('architecture currently support [vgg11, resnet18]')
+        self.base_out_channel = out_channel
         # 2.5cm -> 0.5m: 20x
         self.img_classifier = nn.Sequential(nn.Conv2d(out_channel, 64, 1), nn.ReLU(),
                                             nn.Conv2d(64, 2, 1, bias=False)).to(self.device)
@@ -55,19 +63,42 @@ class PerspTransDetector(nn.Module):
                                             nn.Conv2d(512, 1, 3, padding=4, dilation=4, bias=False)).to(self.device)
         pass
 
-    def forward(self, imgs, visualize=False):
+    def forward(self, imgs, visualize=False, view_mask=None, img_affine=None, flip=None):
+        # view_mask (B, N) bool: False views contribute zero BEV features (DropView). A view dropped for the
+        # whole batch skips the backbone and returns None in imgs_result.
+        # img_affine (B, N, 3, 3): per-view full-res image affine (original px -> augmented px); None uses
+        # the precomputed grids.
+        # flip (B,) bool: flip the warped BEV features along the map width, before the coord map is added.
         B, N, C, H, W = imgs.shape
         assert N == self.num_cam
+        if img_affine is not None:
+            with torch.autocast('cuda', enabled=False):
+                sample_grids = self.affine_sampling_grids(img_affine)
+        if view_mask is not None:
+            view_mask = view_mask.to(self.device).bool()
         world_features = []
         imgs_result = []
         for cam in range(self.num_cam):
+            if view_mask is not None and not view_mask[:, cam].any():
+                imgs_result.append(None)
+                world_features.append(torch.zeros([B, self.base_out_channel] + self.reducedgrid_shape,
+                                                  device=self.device))
+                continue
             img_feature = self.base_pt1(imgs[:, cam].to(self.device))
             img_feature = self.base_pt2(img_feature.to(self.device))
             img_feature = F.interpolate(img_feature, self.upsample_shape, mode='bilinear')
             img_res = self.img_classifier(img_feature.to(self.device))
             imgs_result.append(img_res)
-            proj_mat = self.proj_mats[cam].repeat([B, 1, 1]).float().to(self.device)
-            world_feature = warp_perspective(img_feature.to(self.device), proj_mat, self.reducedgrid_shape)
+            # Sample the precomputed grid in fp32; cells behind the camera or on its horizon read zero padding.
+            with torch.autocast('cuda', enabled=False):
+                if img_affine is not None:
+                    grid = sample_grids[:, cam]
+                else:
+                    grid = self.sampling_grids[cam:cam + 1].expand(B, -1, -1, -1)
+                world_feature = F.grid_sample(img_feature.to(self.device).float(), grid, mode='bilinear',
+                                              padding_mode='zeros', align_corners=True)
+            if view_mask is not None:
+                world_feature = world_feature * view_mask[:, cam].view(B, 1, 1, 1).float()
             if visualize:
                 plt.imshow(torch.norm(img_feature[0].detach(), dim=0).cpu().numpy())
                 plt.show()
@@ -75,6 +106,9 @@ class PerspTransDetector(nn.Module):
                 plt.show()
             world_features.append(world_feature.to(self.device))
 
+        if flip is not None:
+            flip = flip.to(self.device).bool()
+            world_features = [torch.where(flip.view(B, 1, 1, 1), f.flip(-1), f) for f in world_features]
         world_features = torch.cat(world_features + [self.coord_map.repeat([B, 1, 1, 1]).to(self.device)], dim=1)
         if visualize:
             plt.imshow(torch.norm(world_features[0].detach(), dim=0).cpu().numpy())
@@ -86,6 +120,24 @@ class PerspTransDetector(nn.Module):
             plt.imshow(torch.norm(map_result[0].detach(), dim=0).cpu().numpy())
             plt.show()
         return map_result, imgs_result
+
+    def create_sampling_grids(self):
+        # Same semantics as kornia.warp_perspective(feat, proj_mat, reducedgrid_shape) with its default
+        # align_corners=True: proj_mat maps image-feature pixels (src) to BEV cells (dst), so each BEV cell
+        # (x=col, y=row) samples the feature map at inv(proj_mat) @ (x, y, 1), dehomogenized.
+        return grids_from_bev2feat(self.bev2feat_mats, self.reducedgrid_shape, self.upsample_shape)
+
+    def affine_sampling_grids(self, img_affine):
+        # Per-sample grids for augmented images. img_affine A (B, N, 3, 3) maps original image px to augmented
+        # image px; in feature px it is Z^-1 A Z (Z = img_zoom_mat), so BEV -> augmented feature px is
+        # Z^-1 A Z inv(proj_mat), i.e. A applied after the BEV -> image homography H.
+        B, N = img_affine.shape[:2]
+        dev = img_affine.device
+        zoom = self.img_zoom_mat.to(dev)
+        feat_affine = torch.linalg.inv(zoom) @ img_affine.double() @ zoom
+        bev2feat = feat_affine @ self.bev2feat_mats.to(dev).unsqueeze(0)
+        grids, _ = grids_from_bev2feat(bev2feat.reshape(B * N, 3, 3), self.reducedgrid_shape, self.upsample_shape)
+        return grids.reshape(B, N, *grids.shape[1:])
 
     def get_imgcoord2worldgrid_matrices(self, intrinsic_matrices, extrinsic_matrices, worldgrid2worldcoord_mat):
         projection_matrices = {}
@@ -111,6 +163,38 @@ class PerspTransDetector(nn.Module):
             rr = torch.sqrt(torch.pow(grid_x, 2) + torch.pow(grid_y, 2)).view([1, 1, H, W])
             ret = torch.cat([ret, rr], dim=1)
         return ret
+
+
+def grids_from_bev2feat(bev2feat, dst_shape, src_shape, w_eps=1e-6, invalid=-2.0):
+    # bev2feat (K, 3, 3) float64: homogeneous BEV cell (col, row, 1) -> feature px. Returns fp32 grids
+    # (K, H, W, 2) normalized the align_corners=True way, and valid masks (K, H, W).
+    H, W = dst_shape
+    h_src, w_src = src_shape
+    dev = bev2feat.device
+    ys, xs = torch.meshgrid(torch.arange(H, dtype=torch.float64, device=dev),
+                            torch.arange(W, dtype=torch.float64, device=dev), indexing='ij')
+    dst = torch.stack([xs, ys, torch.ones_like(xs)], dim=0).reshape(3, -1)
+    src = bev2feat.double() @ dst
+    # w is the camera depth up to a positive scale: keep cells in front of the camera, off the horizon.
+    w = src[:, 2]
+    valid = w > w_eps
+    safe_w = torch.where(valid, w, torch.ones_like(w))
+    gx = src[:, 0] / safe_w / (w_src - 1) * 2 - 1
+    gy = src[:, 1] / safe_w / (h_src - 1) * 2 - 1
+    # Invalid cells go outside [-1, 1] so zero padding gives exactly 0; far-out coords read only padding
+    # either way, so clipping just keeps them a sane size for grid_sample.
+    gx = torch.where(valid, gx, torch.full_like(gx, invalid)).clamp(-2.0, 2.0)
+    gy = torch.where(valid, gy, torch.full_like(gy, invalid)).clamp(-2.0, 2.0)
+    grids = torch.stack([gx, gy], dim=-1).reshape(-1, H, W, 2).float()
+    return grids, valid.reshape(-1, H, W)
+
+
+def kornia_warp(model, img_feature, cam):
+    # The original kornia warp, kept only to check create_sampling_grids against it.
+    B = img_feature.shape[0]
+    proj_mat = model.proj_mats[cam].repeat([B, 1, 1]).float().to(img_feature.device)
+    with torch.autocast('cuda', enabled=False):
+        return warp_perspective(img_feature.float(), proj_mat, model.reducedgrid_shape)
 
 
 def test():
