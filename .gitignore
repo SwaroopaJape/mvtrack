@@ -1,5 +1,8 @@
 data/
-outputs/
+# Generated outputs are ignored, except the result tables (outputs/results/).
+outputs/*
+!outputs/results/
+outputs/results/smoke_log.csv
 .venv/
 __pycache__/
 *.pyc
@@ -9,3 +12,12 @@ checkpoints/
 *.pt
 *.ckpt
 .tmp/
+# LaTeX build files for the report.
+report/**/*.aux
+report/**/*.log
+report/**/*.out
+report/**/*.bbl
+report/**/*.blg
+report/**/*.synctex.gz
+report/**/*.fls
+report/**/*.fdb_latexmk

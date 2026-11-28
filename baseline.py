@@ -126,8 +126,8 @@ def fuse(points, confs, radius_cm):
   return np.array(fused).reshape(-1, 2)
 
 
-def run_frames(frames, cams, conf_thres, radius_cm, res_fpath):
-  """Detections for all frames in MVDet's res format: one 'frame grid_x grid_y' row (%d) per detection."""
+def fused_rows(frames, cams, conf_thres, radius_cm):
+  """Fused detections for all frames as (n, 3) rows frame, grid_x, grid_y (rounded grid units)."""
   rows = []
   for frame in frames:
     pts, confs = ground_points(frame, cams, conf_thres)
@@ -135,7 +135,12 @@ def run_frames(frames, cams, conf_thres, radius_cm, res_fpath):
     if len(fused):
       grid = np.round(geometry.world_to_grid(fused.T)).T
       rows.append(np.hstack([np.full((len(grid), 1), frame), grid]))
-  rows = np.concatenate(rows) if rows else np.zeros((0, 3))
+  return np.concatenate(rows) if rows else np.zeros((0, 3))
+
+
+def run_frames(frames, cams, conf_thres, radius_cm, res_fpath):
+  """Write fused detections in MVDet's res format: one 'frame grid_x grid_y' row (%d) per detection."""
+  rows = fused_rows(frames, cams, conf_thres, radius_cm)
   os.makedirs(os.path.dirname(res_fpath), exist_ok=True)
   np.savetxt(res_fpath, rows, '%d')
   return len(rows)
@@ -202,7 +207,8 @@ def main():
       params = json.load(f)
     conf = params['conf'] if args.conf is None else args.conf
     radius = params['radius_cm'] if args.radius is None else args.radius
-    res_fpath = os.path.join(DET_DIR, f'test_{cams_tag(cams)}.txt')
+    # Same layout as infer.py's outputs: outputs/detections/<method>/<subset>/test.txt.
+    res_fpath = os.path.join(DET_DIR, cams_tag(cams), 'test.txt')
     n = run_frames(TEST_FRAMES, cams, conf, radius, res_fpath)
     recall, precision, moda, modp = score(res_fpath, TEST_FRAMES)
     print(f'test {cams_tag(cams)} (conf {conf}, radius {radius} cm, {n} detections): MODA {moda:.1f}  '

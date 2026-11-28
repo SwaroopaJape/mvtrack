@@ -119,25 +119,39 @@ class Tracker:
   more than max_misses consecutive misses; a tentative track is deleted on its first miss.
 
   Visibility-aware mode (coverage given): with s = c_max / max(coverage, 1) at a position,
-  the measurement noise is R * s and the miss budget is round(max_misses * min(s, MAX_MISS_SCALE))."""
+  the measurement noise is R * s (adapt_r) and the miss budget is round(max_misses * min(s, MAX_MISS_SCALE))
+  (adapt_coast). c_max is fixed from the nominal camera set (the first coverage map, unless given), so
+  when cameras fail and set_coverage() lowers coverage, s grows."""
 
-  def __init__(self, gate_m, n_init, max_misses, meas_std_m=0.15, accel_std=1.0, coverage=None):
+  def __init__(self, gate_m, n_init, max_misses, meas_std_m=0.15, accel_std=1.0, coverage=None,
+               adapt_r=True, adapt_coast=True, c_max=None):
     self.gate_m, self.n_init, self.max_misses = gate_m, n_init, max_misses
     self.kf = KalmanCV(accel_std=accel_std, meas_std=meas_std_m)
+    self.adapt_r, self.adapt_coast = adapt_r, adapt_coast
     self.coverage = coverage
-    self.c_max = None if coverage is None else max(int(coverage.max()), 1)
+    if c_max is None and coverage is not None:
+      c_max = int(coverage.max())
+    self.c_max = None if c_max is None else max(int(c_max), 1)
     self.tracks = []
     self.next_id = 1
 
-  def scale(self, pos_m):
+  def set_coverage(self, coverage):
+    # Swap the coverage map (e.g. after a camera failure); c_max stays at its nominal value.
+    self.coverage = coverage
+
+  def coverage_scale(self, pos_m):
     if self.coverage is None:
       return 1.0
     return self.c_max / max(int(self.coverage[metres_to_cell(pos_m)]), 1)
 
+  def scale(self, pos_m):
+    # Measurement-noise scale (adaptive R).
+    return self.coverage_scale(pos_m) if self.adapt_r else 1.0
+
   def miss_budget(self, pos_m):
-    if self.coverage is None:
+    if self.coverage is None or not self.adapt_coast:
       return self.max_misses
-    return int(round(self.max_misses * min(self.scale(pos_m), MAX_MISS_SCALE)))
+    return int(round(self.max_misses * min(self.coverage_scale(pos_m), MAX_MISS_SCALE)))
 
   def step(self, dets):
     """dets (k, 2) in metres. Returns [(track_id, x, y)] for confirmed tracks updated this step."""
@@ -170,13 +184,20 @@ class Tracker:
     return [(t.id, t.x[0], t.x[1]) for t in self.tracks if t.confirmed and t.misses == 0]
 
 
-def run_tracker(dets_by_frame, frames, params, coverage=None):
-  """Track over consecutive `frames`. Returns (n, 4) rows: frame, track_id, x_m, y_m."""
+def run_tracker(dets_by_frame, frames, params, coverage=None, adapt_r=True, adapt_coast=True,
+                coverage_by_frame=None, c_max=None):
+  """Track over consecutive `frames`. Returns (n, 4) rows: frame, track_id, x_m, y_m.
+  coverage: one map for the whole sequence; coverage_by_frame: {frame: map} for changing camera sets
+  (c_max then defaults to the first frame's map)."""
+  if coverage_by_frame is not None and coverage is None:
+    coverage = coverage_by_frame[frames[0]]
   tracker = Tracker(params['gate_m'], params['n_init'], params['max_misses'],
                     params.get('meas_std_m', DEFAULTS['meas_std_m']), params.get('accel_std', DEFAULTS['accel_std']),
-                    coverage)
+                    coverage, adapt_r, adapt_coast, c_max)
   rows = []
   for frame in frames:
+    if coverage_by_frame is not None:
+      tracker.set_coverage(coverage_by_frame[frame])
     for tid, x, y in tracker.step(dets_by_frame.get(frame, np.zeros((0, 2)))):
       rows.append((frame, tid, x, y))
   return np.array(rows, dtype=float).reshape(-1, 4)
@@ -275,6 +296,198 @@ def print_metrics(name, m):
   print(f'{name}: IDF1 {m["IDF1"]:.1f}  MOTA {m["MOTA"]:.1f}  MOTP {m["MOTP_m"] * 100:.1f} cm '
         f'({m["MOTP_pct"]:.1f}%)  IDsw {m["IDsw"]}  prec {m["precision"]:.1f}  recall {m["recall"]:.1f}  '
         f'FP {m["FP"]}  FN {m["FN"]}  MT {m["MT"]}/{m["GT_ids"]}')
+
+
+# ---------------------------------------------------------------------------------------------------
+# Experiments used by analysis.ipynb (cached detections only; see infer.py for the layout).
+
+TRACK_CONFIGS = {
+  'plain': None,
+  'adaptive R': (True, False),
+  'adaptive coasting': (False, True),
+  'visibility-aware': (True, True),
+}
+_coverage_cache = {}
+
+
+def cached_coverage(cams):
+  cams = tuple(sorted(cams))
+  if cams not in _coverage_cache:
+    _coverage_cache[cams] = coverage_map(cams)
+  return _coverage_cache[cams]
+
+
+def tracker_params():
+  if os.path.exists(PARAMS_PATH):
+    with open(PARAMS_PATH) as f:
+      return json.load(f)
+  return dict(DEFAULTS)
+
+
+def evaluate_subset(method, cams, gt=None, thr_m=1.0):
+  """Detection (MODA, MODP, precision, recall) and plain-tracker (IDF1, MOTA, IDsw) metrics for one
+  method and camera subset on the 40 test frames, or None if the detections do not exist."""
+  import baseline
+  import infer
+  path = infer.ensure_dets(method, cams)
+  if path is None:
+    return None
+  recall, precision, moda, modp = baseline.score(path, TEST_FRAMES)
+  gt = load_gt(TEST_FRAMES) if gt is None else gt
+  hyp = run_tracker(infer.load_dets_m(path), TEST_FRAMES, tracker_params())
+  m = evaluate(hyp, gt, TEST_FRAMES, thr_m)
+  return {'method': method, 'cams': infer.subset_tag(cams), 'n_cams': len(cams), 'MODA': moda, 'MODP': modp,
+          'precision': precision, 'recall': recall, 'IDF1': m['IDF1'], 'MOTA': m['MOTA'], 'IDsw': m['IDsw']}
+
+
+def main_table(methods):
+  """One row per method with all-camera detections."""
+  import infer
+  gt = load_gt(TEST_FRAMES)
+  rows = [evaluate_subset(m, infer.ALL_CAMS, gt) for m in methods]
+  return [r for r in rows if r is not None]
+
+
+def robustness(methods):
+  """evaluate_subset for every available robustness subset, n = 7..1. Returns (rows, summary) where
+  summary has mean and std over subsets per (method, n)."""
+  import infer
+  gt = load_gt(TEST_FRAMES)
+  rows = []
+  for method in methods:
+    have = set(infer.available_subsets(method))
+    for n in range(infer.NUM_CAM, 0, -1):
+      for cams in infer.robustness_subsets(n):
+        if cams in have:
+          rows.append(evaluate_subset(method, cams, gt))
+  summary = []
+  for method in methods:
+    for n in range(infer.NUM_CAM, 0, -1):
+      sel = [r for r in rows if r['method'] == method and r['n_cams'] == n]
+      if not sel:
+        continue
+      entry = {'method': method, 'n_cams': n, 'n_subsets': len(sel)}
+      for k in ('MODA', 'IDF1'):
+        vals = np.array([r[k] for r in sel])
+        entry[f'{k}_mean'], entry[f'{k}_std'] = float(vals.mean()), float(vals.std())
+      summary.append(entry)
+  return rows, summary
+
+
+def dynamic_run(method, seed, config, gt=None, thr_m=1.0):
+  """Track one failure schedule with one tracker config. Returns (metrics dict, hyp rows, failures) or
+  None if the method lacks detections for a camera set in the schedule."""
+  import infer
+  failures, active = infer.failure_schedule(seed)
+  dets, missing = infer.dynamic_dets(method, active)
+  if missing:
+    return None
+  gt = load_gt(TEST_FRAMES) if gt is None else gt
+  flags = TRACK_CONFIGS[config]
+  if flags is None:
+    hyp = run_tracker(dets, TEST_FRAMES, tracker_params())
+  else:
+    cov = {f: cached_coverage(active[f]) for f in TEST_FRAMES}
+    hyp = run_tracker(dets, TEST_FRAMES, tracker_params(), adapt_r=flags[0], adapt_coast=flags[1],
+                      coverage_by_frame=cov)
+  return evaluate(hyp, gt, TEST_FRAMES, thr_m), hyp, failures
+
+
+def dynamic_failure(methods, configs=('plain', 'visibility-aware'), seeds=None):
+  """IDF1/MOTA/IDsw per (method, config, seed) under the dynamic-failure schedules, and a summary with
+  mean and std over seeds."""
+  import infer
+  seeds = infer.FAIL_SEEDS if seeds is None else seeds
+  gt = load_gt(TEST_FRAMES)
+  rows = []
+  for method in methods:
+    for config in configs:
+      for seed in seeds:
+        out = dynamic_run(method, seed, config, gt)
+        if out is not None:
+          m = out[0]
+          rows.append({'method': method, 'config': config, 'seed': seed, 'IDF1': m['IDF1'], 'MOTA': m['MOTA'],
+                       'IDsw': m['IDsw']})
+  summary = []
+  for method in methods:
+    for config in configs:
+      sel = [r for r in rows if r['method'] == method and r['config'] == config]
+      if not sel:
+        continue
+      entry = {'method': method, 'config': config, 'n_seeds': len(sel)}
+      for k in ('IDF1', 'MOTA', 'IDsw'):
+        vals = np.array([r[k] for r in sel], dtype=float)
+        entry[f'{k}_mean'], entry[f'{k}_std'] = float(vals.mean()), float(vals.std())
+      summary.append(entry)
+  return rows, summary
+
+
+def windowed_idf1(hyp, gt, frames, window=8, thr_m=1.0):
+  """IDF1 over a trailing window of `window` frames, for each frame from the window-th on."""
+  out = []
+  for i in range(window - 1, len(frames)):
+    win = frames[i - window + 1:i + 1]
+    h = hyp[np.isin(hyp[:, 0], win)]
+    g = gt[np.isin(gt[:, 0], win)]
+    out.append((frames[i], evaluate(h, g, win, thr_m)['IDF1']))
+  return np.array(out)
+
+
+def dynamic_timeline(method, seed, configs=('plain', 'visibility-aware'), window=8):
+  """Windowed IDF1 over time for one schedule: {'failures': [(frame, cam)], config: (n, 2) array}."""
+  gt = load_gt(TEST_FRAMES)
+  out = {}
+  for config in configs:
+    res = dynamic_run(method, seed, config, gt)
+    if res is None:
+      return None
+    out[config] = windowed_idf1(res[1], gt, TEST_FRAMES, window)
+    out['failures'] = res[2]
+  return out
+
+
+def track_rows(method, cams=None):
+  """Plain-tracker output (frame, id, x_m, y_m) for a method on a camera subset (default all)."""
+  import infer
+  path = infer.ensure_dets(method, infer.ALL_CAMS if cams is None else cams)
+  return None if path is None else run_tracker(infer.load_dets_m(path), TEST_FRAMES, tracker_params())
+
+
+def save_csv(rows, path):
+  os.makedirs(os.path.dirname(path), exist_ok=True)
+  with open(path, 'w', newline='') as f:
+    writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+    writer.writeheader()
+    for r in rows:
+      writer.writerow({k: (f'{v:.2f}' if isinstance(v, float) else v) for k, v in r.items()})
+
+
+def latex_booktabs(rows, columns, path, caption, label, lower_better=('IDsw',)):
+  """Write a booktabs table (sn-jnl). columns: [(key, header, fmt)]; the best value per numeric column is
+  bold (highest, or lowest for keys in lower_better)."""
+  best = {}
+  for key, _, fmt in columns:
+    if fmt is None:
+      continue
+    vals = [r[key] for r in rows]
+    best[key] = min(vals) if key in lower_better else max(vals)
+  lines = ['\\begin{table}[h]', '\\centering', f'\\caption{{{caption}}}\\label{{{label}}}',
+           '\\begin{tabular}{l' + 'r' * (len(columns) - 1) + '}', '\\toprule',
+           ' & '.join(h for _, h, _ in columns) + ' \\\\', '\\midrule']
+  for r in rows:
+    cells = []
+    for key, _, fmt in columns:
+      if fmt is None:
+        cells.append(str(r[key]).replace('_', '\\_'))
+        continue
+      text = format(r[key], fmt)
+      cells.append(f'\\textbf{{{text}}}' if len(rows) > 1 and r[key] == best[key] else text)
+    lines.append(' & '.join(cells) + ' \\\\')
+  lines += ['\\bottomrule', '\\end{tabular}', '\\end{table}']
+  os.makedirs(os.path.dirname(path), exist_ok=True)
+  with open(path, 'w') as f:
+    f.write('\n'.join(lines) + '\n')
+  return '\n'.join(lines)
 
 
 def main():

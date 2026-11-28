@@ -1,0 +1,7 @@
+{
+  "gate_m": 1.5,
+  "n_init": 2,
+  "max_misses": 3,
+  "meas_std_m": 0.15,
+  "accel_std": 1.0
+}
