@@ -1,0 +1,3 @@
+method,config,n_seeds,IDF1_mean,IDF1_std,MOTA_mean,MOTA_std,IDsw_mean,IDsw_std
+late_fusion,plain,10,63.49,3.98,54.37,4.15,31.50,3.04
+late_fusion,visibility-aware,10,63.25,3.59,55.16,4.50,31.00,3.97

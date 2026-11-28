@@ -1,0 +1,2 @@
+method,cams,n_cams,MODA,MODP,precision,recall,IDF1,MOTA,IDsw
+late_fusion,C1234567,7,61.76,62.28,80.37,81.72,71.27,59.14,38

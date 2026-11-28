@@ -1,0 +1,5 @@
+method,config,n_seeds,IDF1_mean,IDF1_std,MOTA_mean,MOTA_std,IDsw_mean,IDsw_std
+late_fusion,plain,10,63.49,3.98,54.37,4.15,31.50,3.04
+late_fusion,adaptive R,10,64.68,3.74,55.35,4.54,29.30,3.16
+late_fusion,adaptive coasting,10,62.26,3.61,54.26,3.87,32.30,4.20
+late_fusion,visibility-aware,10,63.25,3.59,55.16,4.50,31.00,3.97

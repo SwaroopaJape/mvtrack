@@ -1,0 +1,14 @@
+\begin{table}[h]
+\centering
+\caption{Tracker ablation under dynamic camera failures (mean $\pm$ std over 10 seeds).}\label{tab:ablation}
+\begin{tabular}{lrrrrr}
+\toprule
+Detector & Adapt.\ $R$ & Adapt.\ coast & IDF1 & MOTA & IDsw \\
+\midrule
+late\_fusion &  &  & 63.5 $\pm$ 4.0 & 54.4 $\pm$ 4.2 & 31.5 $\pm$ 3.0 \\
+late\_fusion & $\checkmark$ &  & 64.7 $\pm$ 3.7 & 55.3 $\pm$ 4.5 & 29.3 $\pm$ 3.2 \\
+late\_fusion &  & $\checkmark$ & 62.3 $\pm$ 3.6 & 54.3 $\pm$ 3.9 & 32.3 $\pm$ 4.2 \\
+late\_fusion & $\checkmark$ & $\checkmark$ & 63.2 $\pm$ 3.6 & 55.2 $\pm$ 4.5 & 31.0 $\pm$ 4.0 \\
+\bottomrule
+\end{tabular}
+\end{table}

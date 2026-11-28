@@ -1,0 +1,41 @@
+method,config,seed,IDF1,MOTA,IDsw
+late_fusion,plain,0,64.14,61.34,35
+late_fusion,plain,1,65.57,52.94,34
+late_fusion,plain,2,64.24,54.10,31
+late_fusion,plain,3,66.92,54.94,31
+late_fusion,plain,4,59.77,50.21,32
+late_fusion,plain,5,69.50,58.82,25
+late_fusion,plain,6,66.43,59.03,29
+late_fusion,plain,7,58.87,48.63,35
+late_fusion,plain,8,55.66,48.95,34
+late_fusion,plain,9,63.83,54.73,29
+late_fusion,adaptive R,0,70.01,64.08,32
+late_fusion,adaptive R,1,65.53,54.73,34
+late_fusion,adaptive R,2,63.73,54.10,30
+late_fusion,adaptive R,3,66.46,55.25,27
+late_fusion,adaptive R,4,59.46,48.63,30
+late_fusion,adaptive R,5,68.52,58.61,23
+late_fusion,adaptive R,6,69.11,60.92,29
+late_fusion,adaptive R,7,59.41,49.58,33
+late_fusion,adaptive R,8,60.56,52.52,26
+late_fusion,adaptive R,9,63.99,55.04,29
+late_fusion,adaptive coasting,0,60.65,60.40,37
+late_fusion,adaptive coasting,1,62.71,52.31,37
+late_fusion,adaptive coasting,2,61.47,54.20,31
+late_fusion,adaptive coasting,3,65.80,54.83,33
+late_fusion,adaptive coasting,4,60.48,51.37,29
+late_fusion,adaptive coasting,5,67.69,58.61,25
+late_fusion,adaptive coasting,6,65.96,58.30,31
+late_fusion,adaptive coasting,7,58.65,48.95,33
+late_fusion,adaptive coasting,8,55.10,48.32,39
+late_fusion,adaptive coasting,9,64.11,55.36,28
+late_fusion,visibility-aware,0,66.24,63.45,34
+late_fusion,visibility-aware,1,64.14,54.41,37
+late_fusion,visibility-aware,2,60.30,53.99,32
+late_fusion,visibility-aware,3,66.05,55.36,28
+late_fusion,visibility-aware,4,61.51,49.79,28
+late_fusion,visibility-aware,5,67.45,58.09,26
+late_fusion,visibility-aware,6,66.94,61.13,27
+late_fusion,visibility-aware,7,55.80,48.53,38
+late_fusion,visibility-aware,8,59.81,51.37,31
+late_fusion,visibility-aware,9,64.22,55.46,29

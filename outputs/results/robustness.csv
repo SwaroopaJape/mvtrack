@@ -1,0 +1,8 @@
+method,n_cams,n_subsets,MODA_mean,MODA_std,IDF1_mean,IDF1_std
+late_fusion,7,1,61.76,0.00,71.27,0.00
+late_fusion,6,7,59.83,4.86,67.52,3.52
+late_fusion,5,10,53.45,4.51,62.63,3.36
+late_fusion,4,10,51.07,7.40,60.06,3.56
+late_fusion,3,10,44.14,9.79,54.31,5.91
+late_fusion,2,10,38.61,6.61,48.36,6.09
+late_fusion,1,7,19.25,9.46,28.35,9.01
