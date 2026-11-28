@@ -109,17 +109,33 @@ class PerspTransDetector(nn.Module):
         if flip is not None:
             flip = flip.to(self.device).bool()
             world_features = [torch.where(flip.view(B, 1, 1, 1), f.flip(-1), f) for f in world_features]
-        world_features = torch.cat(world_features + [self.coord_map.repeat([B, 1, 1, 1]).to(self.device)], dim=1)
-        if visualize:
-            plt.imshow(torch.norm(world_features[0].detach(), dim=0).cpu().numpy())
-            plt.show()
-        map_result = self.map_classifier(world_features.to(self.device))
-        map_result = F.interpolate(map_result, self.reducedgrid_shape, mode='bilinear')
+        map_result = self.bev_head(world_features, B, visualize)
 
         if visualize:
             plt.imshow(torch.norm(map_result[0].detach(), dim=0).cpu().numpy())
             plt.show()
         return map_result, imgs_result
+
+    def precomputed_world_feature(self, img, cam):
+        # Backbone + warp of one view (B, 3, H, W) with the precomputed grid, as in forward() without --aug.
+        # Returns the fp32 BEV feature (B, C, 120, 360). Used by infer.py to warp each view once per frame.
+        B = img.shape[0]
+        img_feature = self.base_pt1(img.to(self.device))
+        img_feature = self.base_pt2(img_feature.to(self.device))
+        img_feature = F.interpolate(img_feature, self.upsample_shape, mode='bilinear')
+        with torch.autocast('cuda', enabled=False):
+            grid = self.sampling_grids[cam:cam + 1].expand(B, -1, -1, -1)
+            return F.grid_sample(img_feature.to(self.device).float(), grid, mode='bilinear',
+                                 padding_mode='zeros', align_corners=True)
+
+    def bev_head(self, world_features, B, visualize=False):
+        # Per-view BEV features (list of num_cam tensors (B, C, 120, 360)) -> occupancy map (B, 1, 120, 360).
+        world_features = torch.cat(world_features + [self.coord_map.repeat([B, 1, 1, 1]).to(self.device)], dim=1)
+        if visualize:
+            plt.imshow(torch.norm(world_features[0].detach(), dim=0).cpu().numpy())
+            plt.show()
+        map_result = self.map_classifier(world_features.to(self.device))
+        return F.interpolate(map_result, self.reducedgrid_shape, mode='bilinear')
 
     def create_sampling_grids(self):
         # Same semantics as kornia.warp_perspective(feat, proj_mat, reducedgrid_shape) with its default

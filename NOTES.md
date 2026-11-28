@@ -70,12 +70,23 @@ All values below are taken from `mvdet/multiview_detector/datasets/Wildtrack.py`
   A tentative track is deleted on its first miss. A confirmed track coasts (predict only) on misses and
   is deleted after more than `max_misses` consecutive misses. Output: confirmed tracks that were
   matched in the current frame (coasting tracks are not output).
-- **Visibility-aware mode (`--vis-aware`):** `coverage(cell)` = number of active cameras whose image
-  contains the centre of the 10 cm map cell and that the cell is in front of (camera depth > 0, the same
-  criterion as the model's sampling-grid valid mask). With `c_max` = max coverage over the grid and
-  `s = c_max / max(coverage, 1)`:
-  - measurement noise at a detection: `R' = s · R` (also used for the initial position covariance);
-  - miss budget at a track's predicted position: `max_misses' = round(max_misses · min(s, 3))`.
+- **Visibility-aware mode (`--vis-aware`):** `coverage(cell, cams)` = number of cameras in `cams` whose
+  image contains the centre of the 10 cm map cell and that the cell is in front of (camera depth > 0, the
+  same criterion as the model's sampling-grid valid mask). At a position, with `cov_all` the coverage with
+  all 7 cameras and `cov_active` the coverage with the cameras active at that frame:
+  - coverage factor `f = cov_all(cell) / max(cov_active(cell), 1)` (≥ 1; grows where cameras failed);
+  - measurement noise at a detection: `R' = f^α · R` (also used for the initial position covariance);
+  - miss budget at a track's predicted position:
+    `max_misses' = min(max_misses + round(k · (f − 1)), max(max_misses_cap, max_misses))`.
+  With all 7 cameras active `f = 1` everywhere, so the tracker is identical to the plain one (checked:
+  identical tracks and metrics on late fusion). Camera failures update `cov_active` per frame; `cov_all`
+  stays fixed. α, k and `max_misses_cap` are tuned on train frames under dynamic failure (below).
+- **Dynamic camera failure:** on a 40-frame sequence, 3 cameras go offline one at a time, permanently, at
+  distinct random frames in the middle 70 % of the sequence; each frame uses the detections of the cameras
+  still active. Scored against the all-camera GT. Test: failure seeds 0–9 on the 40 test frames.
+- **Visibility-aware tuning:** α ∈ {0, 0.5, 1, 2, 3, 4}, k ∈ {0, 1, 2, 4, 6, 8}, `max_misses_cap` ∈ {max_misses + 2,
+  max_misses + 5, 12}, maximising mean IDF1 (1 m) over failure seeds 100–109 on two 40-frame train
+  segments (frames 400–595 and 1200–1395) with late-fusion detections; plain parameters fixed.
 - **Tuning:** `gate_m ∈ {0.5, 0.75, 1, 1.5, 2}`, `n_init ∈ {1, 2, 3}`, `max_misses ∈ {0, 1, 2, 3, 5}`,
   maximising mean IDF1 (1 m threshold) over 2 noise seeds on all 360 train frames, with detections made
   from GT: Gaussian position noise σ = 0.15 m per axis, 10 % of people missed per frame, Poisson(1)

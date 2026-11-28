@@ -22,6 +22,7 @@ REPO = os.path.dirname(os.path.abspath(__file__))
 ANNOT_DIR = os.path.join(geometry.DATA_ROOT, 'annotations_positions')
 RESULTS_DIR = os.path.join(REPO, 'outputs', 'results')
 PARAMS_PATH = os.path.join(RESULTS_DIR, 'tracker_params.json')
+VIS_PARAMS_PATH = os.path.join(RESULTS_DIR, 'tracker_vis_params.json')
 NUM_CAM = 7
 IMG_H, IMG_W = 1080, 1920
 GRID_SHAPE = (480, 1440)
@@ -33,8 +34,9 @@ DT = 0.5
 TRAIN_FRAMES = list(range(0, 1800, FRAME_STEP))
 TEST_FRAMES = list(range(1800, 2000, FRAME_STEP))
 DEFAULTS = {'gate_m': 1.0, 'n_init': 2, 'max_misses': 2, 'meas_std_m': 0.15, 'accel_std': 1.0}
-# Visibility-aware mode: the max_misses scale factor is capped at this value.
-MAX_MISS_SCALE = 3.0
+# Visibility-aware mode defaults (tuned values go to VIS_PARAMS_PATH): R exponent, extra misses per unit of
+# coverage factor above 1, and the cap on the total miss budget.
+VIS_DEFAULTS = {'alpha': 1.0, 'k': 1.0, 'max_misses_cap': 6}
 # Cost for gated-out pairs; any pair at this cost is rejected after the assignment.
 BIG = 1e6
 
@@ -118,40 +120,46 @@ class Tracker:
   """Tentative -> confirmed after n_init hits; a confirmed track coasts on misses and is deleted after
   more than max_misses consecutive misses; a tentative track is deleted on its first miss.
 
-  Visibility-aware mode (coverage given): with s = c_max / max(coverage, 1) at a position,
-  the measurement noise is R * s (adapt_r) and the miss budget is round(max_misses * min(s, MAX_MISS_SCALE))
-  (adapt_coast). c_max is fixed from the nominal camera set (the first coverage map, unless given), so
-  when cameras fail and set_coverage() lowers coverage, s grows."""
+  Visibility-aware mode (cov_active given): at a position, f = cov_all(cell) / max(cov_active(cell), 1),
+  where cov_all is the coverage with all 7 cameras and cov_active the coverage with the currently active
+  cameras. The measurement noise is R * f**alpha (adapt_r) and the miss budget is
+  min(max_misses + round(k * (f - 1)), max(max_misses_cap, max_misses)) (adapt_coast). With all cameras
+  active f = 1 in every cell, so the tracker behaves exactly like the plain one."""
 
-  def __init__(self, gate_m, n_init, max_misses, meas_std_m=0.15, accel_std=1.0, coverage=None,
-               adapt_r=True, adapt_coast=True, c_max=None):
+  def __init__(self, gate_m, n_init, max_misses, meas_std_m=0.15, accel_std=1.0, cov_active=None, cov_all=None,
+               alpha=1.0, k=1.0, max_misses_cap=None, adapt_r=True, adapt_coast=True):
     self.gate_m, self.n_init, self.max_misses = gate_m, n_init, max_misses
     self.kf = KalmanCV(accel_std=accel_std, meas_std=meas_std_m)
+    self.alpha, self.k, self.max_misses_cap = alpha, k, max_misses_cap
     self.adapt_r, self.adapt_coast = adapt_r, adapt_coast
-    self.coverage = coverage
-    if c_max is None and coverage is not None:
-      c_max = int(coverage.max())
-    self.c_max = None if c_max is None else max(int(c_max), 1)
+    self.cov_active = cov_active
+    if cov_all is None and cov_active is not None:
+      cov_all = cached_coverage(tuple(range(NUM_CAM)))
+    self.cov_all = cov_all
     self.tracks = []
     self.next_id = 1
 
-  def set_coverage(self, coverage):
-    # Swap the coverage map (e.g. after a camera failure); c_max stays at its nominal value.
-    self.coverage = coverage
+  def set_coverage(self, cov_active):
+    # Swap the active-camera coverage map (e.g. after a camera failure); cov_all stays fixed.
+    self.cov_active = cov_active
 
-  def coverage_scale(self, pos_m):
-    if self.coverage is None:
+  def coverage_factor(self, pos_m):
+    # f = cov_all / max(cov_active, 1) at the position's map cell; 1.0 when not visibility-aware.
+    if self.cov_active is None:
       return 1.0
-    return self.c_max / max(int(self.coverage[metres_to_cell(pos_m)]), 1)
+    cell = metres_to_cell(pos_m)
+    return float(self.cov_all[cell]) / max(int(self.cov_active[cell]), 1)
 
   def scale(self, pos_m):
     # Measurement-noise scale (adaptive R).
-    return self.coverage_scale(pos_m) if self.adapt_r else 1.0
+    return self.coverage_factor(pos_m) ** self.alpha if self.adapt_r else 1.0
 
   def miss_budget(self, pos_m):
-    if self.coverage is None or not self.adapt_coast:
+    if self.cov_active is None or not self.adapt_coast:
       return self.max_misses
-    return int(round(self.max_misses * min(self.coverage_scale(pos_m), MAX_MISS_SCALE)))
+    budget = self.max_misses + int(round(self.k * (self.coverage_factor(pos_m) - 1)))
+    cap = self.max_misses if self.max_misses_cap is None else max(self.max_misses_cap, self.max_misses)
+    return min(budget, cap)
 
   def step(self, dets):
     """dets (k, 2) in metres. Returns [(track_id, x, y)] for confirmed tracks updated this step."""
@@ -185,15 +193,19 @@ class Tracker:
 
 
 def run_tracker(dets_by_frame, frames, params, coverage=None, adapt_r=True, adapt_coast=True,
-                coverage_by_frame=None, c_max=None):
+                coverage_by_frame=None):
   """Track over consecutive `frames`. Returns (n, 4) rows: frame, track_id, x_m, y_m.
-  coverage: one map for the whole sequence; coverage_by_frame: {frame: map} for changing camera sets
-  (c_max then defaults to the first frame's map)."""
+  Visibility-aware when coverage (active-camera coverage for the whole sequence) or coverage_by_frame
+  ({frame: active-camera coverage}, for camera failures) is given; alpha, k and max_misses_cap come
+  from params (VIS_DEFAULTS otherwise)."""
   if coverage_by_frame is not None and coverage is None:
     coverage = coverage_by_frame[frames[0]]
   tracker = Tracker(params['gate_m'], params['n_init'], params['max_misses'],
                     params.get('meas_std_m', DEFAULTS['meas_std_m']), params.get('accel_std', DEFAULTS['accel_std']),
-                    coverage, adapt_r, adapt_coast, c_max)
+                    cov_active=coverage, alpha=params.get('alpha', VIS_DEFAULTS['alpha']),
+                    k=params.get('k', VIS_DEFAULTS['k']),
+                    max_misses_cap=params.get('max_misses_cap', VIS_DEFAULTS['max_misses_cap']),
+                    adapt_r=adapt_r, adapt_coast=adapt_coast)
   rows = []
   for frame in frames:
     if coverage_by_frame is not None:
@@ -318,10 +330,16 @@ def cached_coverage(cams):
 
 
 def tracker_params():
+  """Tuned plain-tracker parameters plus the tuned visibility-aware ones (alpha, k, max_misses_cap)."""
+  params = dict(DEFAULTS)
   if os.path.exists(PARAMS_PATH):
     with open(PARAMS_PATH) as f:
-      return json.load(f)
-  return dict(DEFAULTS)
+      params.update(json.load(f))
+  params.update(VIS_DEFAULTS)
+  if os.path.exists(VIS_PARAMS_PATH):
+    with open(VIS_PARAMS_PATH) as f:
+      params.update({k: v for k, v in json.load(f).items() if k in VIS_DEFAULTS})
+  return params
 
 
 def evaluate_subset(method, cams, gt=None, thr_m=1.0):
@@ -422,6 +440,52 @@ def dynamic_failure(methods, configs=('plain', 'visibility-aware'), seeds=None):
   return rows, summary
 
 
+# Train segments for tuning the visibility-aware tracker: consecutive annotated frames (40 each, like the test
+# split) with late-fusion detections, and failure seeds disjoint from the test seeds (infer.FAIL_SEEDS).
+VIS_TUNE_SEGMENTS = (tuple(range(400, 600, FRAME_STEP)), tuple(range(1200, 1400, FRAME_STEP)))
+VIS_TUNE_SEEDS = tuple(range(100, 110))
+
+
+def tune_vis(segments=VIS_TUNE_SEGMENTS, seeds=VIS_TUNE_SEEDS, thr_m=1.0):
+  """Grid search alpha x k x max_misses_cap for the visibility-aware tracker under dynamic camera failures
+  on train segments (late fusion); best mean IDF1 over segments x seeds. The plain parameters stay fixed.
+  Returns ((params, metrics) of the best, plain metrics)."""
+  import infer
+  base = tracker_params()
+  cases = []
+  for seg in segments:
+    frames = list(seg)
+    gt = load_gt(frames)
+    for seed in seeds:
+      _, active = infer.failure_schedule(seed, frames=frames)
+      dets = infer.late_fusion_dets(active)
+      cov = {f: cached_coverage(active[f]) for f in frames}
+      cases.append((frames, gt, dets, cov))
+
+  def score(params, vis):
+    ms = [evaluate(run_tracker(d, fr, params, coverage_by_frame=cov if vis else None), g, fr, thr_m)
+          for fr, g, d, cov in cases]
+    return {k: float(np.mean([m[k] for m in ms])) for k in ('IDF1', 'MOTA', 'IDsw')}
+
+  plain = score(base, vis=False)
+  csv_path = os.path.join(RESULTS_DIR, 'tracker_vis_tune.csv')
+  best = None
+  with open(csv_path, 'w', newline='') as f:
+    writer = csv.writer(f)
+    writer.writerow(['alpha', 'k', 'max_misses_cap', 'IDF1', 'MOTA', 'IDsw'])
+    for alpha in [0.0, 0.5, 1.0, 2.0, 3.0, 4.0]:
+      for k in [0.0, 1.0, 2.0, 4.0, 6.0, 8.0]:
+        # With k = 0 the cap has no effect; evaluate it once.
+        for cap in ([base['max_misses']] if k == 0 else [base['max_misses'] + 2, base['max_misses'] + 5, 12]):
+          params = dict(base, alpha=alpha, k=k, max_misses_cap=cap)
+          row = score(params, vis=True)
+          writer.writerow([alpha, k, cap, f'{row["IDF1"]:.2f}', f'{row["MOTA"]:.2f}', f'{row["IDsw"]:.1f}'])
+          if best is None or row['IDF1'] > best[1]['IDF1']:
+            best = (params, row)
+  print(f'tuning grid -> {csv_path}')
+  return best, plain
+
+
 def windowed_idf1(hyp, gt, frames, window=8, thr_m=1.0):
   """IDF1 over a trailing window of `window` frames, for each frame from the window-th on."""
   out = []
@@ -494,6 +558,8 @@ def main():
   parser = argparse.ArgumentParser()
   parser.add_argument('--sanity', action='store_true', help='GT positions as detections on the test frames')
   parser.add_argument('--tune', action='store_true', help='tune on noisy GT detections of the train frames')
+  parser.add_argument('--tune-vis', action='store_true',
+                      help='tune alpha, k, max_misses_cap under dynamic failure on train segments (late fusion)')
   parser.add_argument('--dets', help='MVDet res file (frame, grid_x, grid_y) to track on the test frames')
   parser.add_argument('--vis-aware', action='store_true', help='coverage-scaled R and miss budget')
   parser.add_argument('--cams', default='1,2,3,4,5,6,7', help='1-based active cameras (for --vis-aware)')
@@ -502,6 +568,15 @@ def main():
   cams = sorted(int(c) - 1 for c in args.cams.split(','))
   os.makedirs(RESULTS_DIR, exist_ok=True)
 
+  if args.tune_vis:
+    best, plain = tune_vis()
+    with open(VIS_PARAMS_PATH, 'w') as f:
+      json.dump({k: best[0][k] for k in VIS_DEFAULTS}, f, indent=2)
+    print(f'plain on train: IDF1 {plain["IDF1"]:.2f}, MOTA {plain["MOTA"]:.2f}, IDsw {plain["IDsw"]:.1f}')
+    print(f'chosen: alpha {best[0]["alpha"]}, k {best[0]["k"]}, max_misses_cap {best[0]["max_misses_cap"]}  '
+          f'(train IDF1 {best[1]["IDF1"]:.2f}, MOTA {best[1]["MOTA"]:.2f}, IDsw {best[1]["IDsw"]:.1f}) '
+          f'-> {VIS_PARAMS_PATH}')
+    return
   if args.tune:
     params, row = tune()
     with open(PARAMS_PATH, 'w') as f:
@@ -509,11 +584,8 @@ def main():
     print(f'chosen: gate {params["gate_m"]} m, n_init {params["n_init"]}, max_misses {params["max_misses"]}  '
           f'(train IDF1 {row["IDF1"]:.1f}, MOTA {row["MOTA"]:.1f}, IDsw {row["IDsw"]:.1f}) -> {PARAMS_PATH}')
     return
-  params = DEFAULTS
-  if os.path.exists(PARAMS_PATH) and not args.sanity:
-    with open(PARAMS_PATH) as f:
-      params = json.load(f)
-  coverage = coverage_map(cams) if args.vis_aware else None
+  params = dict(DEFAULTS) if args.sanity else tracker_params()
+  coverage = cached_coverage(cams) if args.vis_aware else None
   gt = load_gt(TEST_FRAMES)
   if args.sanity:
     dets = gt_as_dets(gt)

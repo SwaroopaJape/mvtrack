@@ -9,11 +9,19 @@ Layout (the contract inference must write and analysis reads):
 C1234567 or C135 (1-based ids, ascending). required_subsets() lists every subset the analysis asks for:
 the static-robustness subsets plus every camera set that occurs in the dynamic-failure schedules.
 
-Late-fusion detections are computed on demand from the cached YOLO boxes (baseline.py). Model inference
-for training runs is not implemented here yet.
+Late-fusion detections are computed on demand from the cached YOLO boxes (baseline.py).
+
+Model inference for a training run (GPU):
+  uv run python infer.py --run run_a            # all 127 camera subsets + validation against the run's CSV
+  uv run python infer.py --run run_a --subsets C1234567 --bf16
+Each test frame's 7 views are warped to BEV once; each subset then zeroes the dropped views and runs only
+the BEV head. Peaks and NMS follow MVDet's PerspectiveTrainer.test().
 """
+import argparse
+import csv
 import itertools
 import os
+import time
 
 import numpy as np
 
@@ -140,6 +148,17 @@ def load_dets_m(path):
   return out
 
 
+def late_fusion_dets(active_by_frame):
+  """Late fusion for any frames and per-frame camera sets, from the cached YOLO boxes (no files written):
+  {frame: (k, 2) metres}. Same rounding to grid units as the test.txt route."""
+  params = baseline_params()
+  out = {}
+  for frame, cams in active_by_frame.items():
+    rows = baseline.fused_rows([frame], sorted(cams), params['conf'], params['radius_cm'])
+    out[frame] = (geometry.grid_to_world(rows[:, 1:3].T) / 100).T if len(rows) else np.zeros((0, 2))
+  return out
+
+
 def dynamic_dets(method, active_by_frame):
   """Detections under a failure schedule: frame f uses the method's detections for the cameras active
   at f. Returns ({frame: (k, 2) metres}, missing subsets)."""
@@ -184,7 +203,128 @@ def bev_heatmap(method, frame, cams=ALL_CAMS):
   return None, f'{method}: no heatmap for frame {frame}'
 
 
+ALL_SUBSETS = [c for n in range(NUM_CAM, 0, -1) for c in itertools.combinations(ALL_CAMS, n)]
+# MVDet test() settings: occupancy threshold, NMS radius in grid units (50 cm), grid_reduce.
+CLS_THRES = 0.4
+NMS_DIST = 20
+CHECKPOINT_DIR = os.path.join(REPO, 'outputs', 'checkpoints')
+
+
+def load_model(run, epoch=10, device='cuda:0'):
+  """PerspTransDetector with outputs/checkpoints/<run>/epoch_XX.pth, in eval mode, plus the test set."""
+  import torch
+  import train
+  base = train.Wildtrack(train.DATA_ROOT)
+  test_set = train.frameDataset(base, train=False, transform=train.build_transform(), grid_reduce=4, img_reduce=4,
+                                force_download=False)
+  model = train.PerspTransDetector(test_set, 'resnet18', device=device)
+  state = torch.load(os.path.join(CHECKPOINT_DIR, run, f'epoch_{epoch:02d}.pth'), map_location=device)
+  model.load_state_dict(state)
+  model.eval()
+  return model, test_set
+
+
+def peaks_nms(map_res, frame, cls_thres=CLS_THRES, grid_reduce=GRID_REDUCE):
+  """One frame's (120, 360) fp32 CPU map -> (k, 3) rows frame, grid_x, grid_y, exactly as MVDet's test():
+  every cell above cls_thres is a candidate (ij indexing, scaled by grid_reduce), then per-frame NMS with
+  radius 20 grid units and no top-k limit."""
+  import torch
+  from multiview_detector.utils.nms import nms
+  scores = map_res[map_res > cls_thres]
+  if len(scores) == 0:
+    return torch.zeros((0, 3))
+  positions = (map_res > cls_thres).nonzero().float() * grid_reduce
+  ids, count = nms(positions, scores, NMS_DIST, np.inf)
+  return torch.cat([torch.ones([count, 1]) * frame, positions[ids[:count], :]], dim=1)
+
+
+def run_inference(run, subsets=ALL_SUBSETS, amp=False, epoch=10, device='cuda:0', num_workers=4):
+  """Write outputs/detections/<run>/<subset>/test.txt for every subset, and heatmaps.npz for the all-camera
+  subset. Default fp32, like the trainer's test(), whose MODA it reproduces; amp=True uses bf16 autocast for
+  the backbone and BEV head (the warp is always fp32). Returns seconds spent per stage."""
+  import torch
+  # Deterministic convolution algorithms, so repeated inference gives identical detections.
+  torch.backends.cudnn.benchmark = False
+  torch.backends.cudnn.deterministic = True
+  t0 = time.time()
+  model, test_set = load_model(run, epoch, device)
+  loader = torch.utils.data.DataLoader(test_set, batch_size=1, shuffle=False, num_workers=num_workers,
+                                       pin_memory=True)
+  t_load = time.time() - t0
+  rows = {cams: [] for cams in subsets}
+  heat_frames, heat_maps = [], []
+  t_views = t_heads = 0.0
+  with torch.no_grad(), torch.autocast('cuda', dtype=torch.bfloat16, enabled=amp):
+    for data, _, _, frame in loader:
+      frame = int(frame)
+      torch.cuda.synchronize()
+      t1 = time.time()
+      feats = [model.precomputed_world_feature(data[:, cam], cam) for cam in range(NUM_CAM)]
+      zeros = torch.zeros_like(feats[0])
+      torch.cuda.synchronize()
+      t2 = time.time()
+      for cams in subsets:
+        map_res = model.bev_head([feats[c] if c in cams else zeros for c in range(NUM_CAM)], 1)
+        map_cpu = map_res.detach().float().cpu().squeeze()
+        rows[cams].append(peaks_nms(map_cpu, frame))
+        if cams == ALL_CAMS:
+          heat_frames.append(frame)
+          heat_maps.append(map_cpu.numpy().astype(np.float16))
+      t_heads += time.time() - t2
+      t_views += t2 - t1
+  for cams, frame_rows in rows.items():
+    path = det_path(run, cams)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    out = torch.cat(frame_rows).numpy() if frame_rows else np.zeros((0, 3))
+    np.savetxt(path, out, '%d')
+  if heat_maps:
+    np.savez_compressed(os.path.join(DET_ROOT, run, subset_tag(ALL_CAMS), 'heatmaps.npz'),
+                        frames=np.array(heat_frames), maps=np.stack(heat_maps))
+  return {'load_s': t_load, 'views_s': t_views, 'heads_s': t_heads, 'total_s': time.time() - t0,
+          'n_subsets': len(subsets)}
+
+
+def csv_moda(run):
+  """MODA of the last row of outputs/results/<run>_log.csv (the trainer's final test)."""
+  with open(os.path.join(RESULTS_DIR, f'{run}_log.csv')) as f:
+    return float(list(csv.DictReader(f))[-1]['MODA'])
+
+
+def validate(run, tol=0.15):
+  """Score the all-camera subset with the fixed evaluation and compare with the run's last CSV row."""
+  recall, precision, moda, modp = baseline.score(det_path(run, ALL_CAMS), TEST_FRAMES)
+  ref = csv_moda(run)
+  return {'run': run, 'MODA': moda, 'MODP': modp, 'precision': precision, 'recall': recall, 'csv_MODA': ref,
+          'diff': moda - ref, 'ok': abs(moda - ref) <= tol}
+
+
 def gt_grid(frame):
   """GT positions for a frame from gt.txt, full-resolution grid units (n, 2)."""
   gt = np.loadtxt(baseline.GT_FPATH, ndmin=2)
   return gt[gt[:, 0] == frame, 1:3]
+
+
+def main():
+  parser = argparse.ArgumentParser()
+  parser.add_argument('--run', required=True, help='training run name (outputs/checkpoints/<run>/)')
+  parser.add_argument('--epoch', type=int, default=10)
+  parser.add_argument('--subsets', default='all', help="'all' (127 subsets) or tags like C1234567,C135")
+  parser.add_argument('--bf16', action='store_true', help='bf16 autocast (default fp32, like the trainer test())')
+  parser.add_argument('--device', default='cuda:0')
+  args = parser.parse_args()
+  subsets = ALL_SUBSETS if args.subsets == 'all' else [parse_tag(t) for t in args.subsets.split(',')]
+  if ALL_CAMS not in subsets:
+    subsets = [ALL_CAMS] + subsets
+  t = run_inference(args.run, subsets, amp=args.bf16, epoch=args.epoch, device=args.device)
+  print(f'{args.run}: {t["n_subsets"]} subsets, {"bf16" if args.bf16 else "fp32"}: total {t["total_s"]:.1f} s '
+        f'(model+data setup {t["load_s"]:.1f} s, 7-view warps {t["views_s"]:.1f} s, BEV heads + NMS '
+        f'{t["heads_s"]:.1f} s)')
+  v = validate(args.run)
+  print(f'{args.run} all-7 MODA {v["MODA"]:.2f} (MODP {v["MODP"]:.2f}, P {v["precision"]:.2f}, R {v["recall"]:.2f}) '
+        f'vs CSV {v["csv_MODA"]:.2f}: diff {v["diff"]:+.2f} -> {"OK" if v["ok"] else "MISMATCH"}')
+  if not v['ok']:
+    raise SystemExit(1)
+
+
+if __name__ == '__main__':
+  main()
