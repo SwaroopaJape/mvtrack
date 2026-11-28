@@ -1,8 +1,14 @@
 data/
-# Generated outputs are ignored, except the result tables (outputs/results/).
+# Git tracks code and summaries only: nothing per-frame, nothing that needs a checkpoint to regenerate.
+# Everything under outputs/ is ignored (checkpoints, detections, weights, figs) except the summary tables
+# directly in outputs/results/.
 outputs/*
 !outputs/results/
-outputs/results/smoke_log.csv
+# Per-run subdirectories of outputs/results/ (run_*/test.txt, all_res.txt, smoke/) are per-frame dumps,
+# superseded by outputs/detections/.
+outputs/results/*/
+# Anything from --smoke runs.
+outputs/results/smoke*
 .venv/
 __pycache__/
 *.pyc

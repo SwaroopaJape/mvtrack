@@ -16,7 +16,8 @@ X_RANGE = (-3.0, 9.0)
 Y_RANGE = (-9.0, 27.0)
 # imshow extent for a (120, 360) map: (left, right, bottom, top) = (Y min, Y max, X max, X min).
 MAP_EXTENT = (Y_RANGE[0], Y_RANGE[1], X_RANGE[1], X_RANGE[0])
-METHOD_COLORS = {'late_fusion': '#1f77b4', 'run_a': '#d62728', 'run_b': '#2ca02c'}
+METHOD_COLORS = {'late_fusion': '#1f77b4', 'run_a': '#d62728', 'run_b': '#2ca02c', 'run_c': '#ff7f0e',
+                 'run_d': '#8c564b'}
 CONFIG_STYLES = {'plain': ('#7f7f7f', '-'), 'visibility-aware': ('#9467bd', '-'),
                  'adaptive R': ('#ff7f0e', '--'), 'adaptive coasting': ('#17becf', '--')}
 
@@ -56,8 +57,8 @@ def bev_heatmap(ax, heat, gt_grid=None, det_grid=None, title=None):
 
 
 def robustness_curve(ax, summary, metric, methods=None):
-  """Mean +- std over camera subsets vs number of cameras. summary rows: method, n_cams,
-  <metric>_mean, <metric>_std, n_subsets."""
+  """Mean +- sample sd over camera subsets vs number of cameras. summary rows: method, n_cams,
+  <metric>_mean, <metric>_sd, n_subsets. A NaN sd (single subset, n = 7) leaves no band at that point."""
   methods = methods or list(dict.fromkeys(r['method'] for r in summary))
   for i, method in enumerate(methods):
     sel = sorted((r for r in summary if r['method'] == method), key=lambda r: r['n_cams'])
@@ -65,10 +66,10 @@ def robustness_curve(ax, summary, metric, methods=None):
       continue
     n = np.array([r['n_cams'] for r in sel])
     mean = np.array([r[f'{metric}_mean'] for r in sel])
-    std = np.array([r[f'{metric}_std'] for r in sel])
+    sd = np.array([r[f'{metric}_sd'] for r in sel])
     color = method_color(method, i)
     ax.plot(n, mean, 'o-', color=color, label=method, markersize=4)
-    ax.fill_between(n, mean - std, mean + std, color=color, alpha=0.2, linewidth=0)
+    ax.fill_between(n, mean - sd, mean + sd, color=color, alpha=0.2, linewidth=0)
   ax.set_xlabel('number of cameras')
   ax.set_ylabel(f'{metric} (%)')
   ax.set_xticks(range(1, 8))

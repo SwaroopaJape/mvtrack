@@ -1,3 +1,11 @@
-method,config,n_seeds,IDF1_mean,IDF1_std,MOTA_mean,MOTA_std,IDsw_mean,IDsw_std
-late_fusion,plain,10,63.49,3.98,54.37,4.15,31.50,3.04
-late_fusion,visibility-aware,10,63.25,3.59,55.16,4.50,31.00,3.97
+method,config,n_seeds,IDF1_mean,IDF1_sd,MOTA_mean,MOTA_sd,IDsw_mean,IDsw_sd
+late_fusion,plain,10,63.49,4.20,54.37,4.38,31.50,3.21
+late_fusion,visibility-aware,10,65.94,3.68,55.01,4.19,28.60,2.50
+run_a,plain,10,64.31,13.97,55.80,14.43,25.40,9.58
+run_a,visibility-aware,10,66.19,14.12,56.46,14.51,21.30,7.87
+run_b,plain,10,76.22,6.45,68.08,7.34,10.10,1.66
+run_b,visibility-aware,10,76.70,5.87,68.04,7.09,9.60,2.63
+run_c,plain,10,78.91,5.48,73.84,3.62,20.00,5.27
+run_c,visibility-aware,10,79.97,4.65,74.32,3.60,18.10,4.33
+run_d,plain,10,70.43,10.72,61.37,12.83,18.00,12.33
+run_d,visibility-aware,10,71.33,11.16,61.92,13.12,15.70,9.63

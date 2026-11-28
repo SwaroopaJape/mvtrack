@@ -1,5 +1,21 @@
-method,config,n_seeds,IDF1_mean,IDF1_std,MOTA_mean,MOTA_std,IDsw_mean,IDsw_std
-late_fusion,plain,10,63.49,3.98,54.37,4.15,31.50,3.04
-late_fusion,adaptive R,10,64.68,3.74,55.35,4.54,29.30,3.16
-late_fusion,adaptive coasting,10,62.26,3.61,54.26,3.87,32.30,4.20
-late_fusion,visibility-aware,10,63.25,3.59,55.16,4.50,31.00,3.97
+method,config,n_seeds,IDF1_mean,IDF1_sd,MOTA_mean,MOTA_sd,IDsw_mean,IDsw_sd
+late_fusion,plain,10,63.49,4.20,54.37,4.38,31.50,3.21
+late_fusion,adaptive R,10,65.08,3.31,54.79,4.20,29.30,2.31
+late_fusion,adaptive coasting,10,63.91,4.58,54.51,4.43,31.10,4.15
+late_fusion,visibility-aware,10,65.94,3.68,55.01,4.19,28.60,2.50
+run_a,plain,10,64.31,13.97,55.80,14.43,25.40,9.58
+run_a,adaptive R,10,65.88,14.02,56.25,14.41,22.20,8.26
+run_a,adaptive coasting,10,65.05,14.18,56.07,14.53,24.00,9.53
+run_a,visibility-aware,10,66.19,14.12,56.46,14.51,21.30,7.87
+run_b,plain,10,76.22,6.45,68.08,7.34,10.10,1.66
+run_b,adaptive R,10,76.29,6.40,67.98,7.29,10.10,1.45
+run_b,adaptive coasting,10,77.36,5.63,68.27,7.12,9.00,2.21
+run_b,visibility-aware,10,76.70,5.87,68.04,7.09,9.60,2.63
+run_c,plain,10,78.91,5.48,73.84,3.62,20.00,5.27
+run_c,adaptive R,10,79.64,5.56,74.20,3.91,18.10,3.78
+run_c,adaptive coasting,10,79.34,4.67,73.92,3.42,19.70,5.81
+run_c,visibility-aware,10,79.97,4.65,74.32,3.60,18.10,4.33
+run_d,plain,10,70.43,10.72,61.37,12.83,18.00,12.33
+run_d,adaptive R,10,70.72,10.87,61.65,13.14,16.60,10.11
+run_d,adaptive coasting,10,71.23,10.94,61.61,12.84,17.00,11.95
+run_d,visibility-aware,10,71.33,11.16,61.92,13.12,15.70,9.63

@@ -1,14 +1,30 @@
 \begin{table}[h]
 \centering
-\caption{Tracker ablation under dynamic camera failures (mean $\pm$ std over 10 seeds).}\label{tab:ablation}
+\caption{Tracker ablation under dynamic camera failures (mean $\pm$ sd, $n = 10$ seeds).}\label{tab:ablation}
 \begin{tabular}{lrrrrr}
 \toprule
 Detector & Adapt.\ $R$ & Adapt.\ coast & IDF1 & MOTA & IDsw \\
 \midrule
-late\_fusion &  &  & 63.5 $\pm$ 4.0 & 54.4 $\pm$ 4.2 & 31.5 $\pm$ 3.0 \\
-late\_fusion & $\checkmark$ &  & 64.7 $\pm$ 3.7 & 55.3 $\pm$ 4.5 & 29.3 $\pm$ 3.2 \\
-late\_fusion &  & $\checkmark$ & 62.3 $\pm$ 3.6 & 54.3 $\pm$ 3.9 & 32.3 $\pm$ 4.2 \\
-late\_fusion & $\checkmark$ & $\checkmark$ & 63.2 $\pm$ 3.6 & 55.2 $\pm$ 4.5 & 31.0 $\pm$ 4.0 \\
+late\_fusion &  &  & 63.5 $\pm$ 4.2 & 54.4 $\pm$ 4.4 & 31.5 $\pm$ 3.2 \\
+late\_fusion & $\checkmark$ &  & 65.1 $\pm$ 3.3 & 54.8 $\pm$ 4.2 & 29.3 $\pm$ 2.3 \\
+late\_fusion &  & $\checkmark$ & 63.9 $\pm$ 4.6 & 54.5 $\pm$ 4.4 & 31.1 $\pm$ 4.1 \\
+late\_fusion & $\checkmark$ & $\checkmark$ & 65.9 $\pm$ 3.7 & 55.0 $\pm$ 4.2 & 28.6 $\pm$ 2.5 \\
+run\_a &  &  & 64.3 $\pm$ 14.0 & 55.8 $\pm$ 14.4 & 25.4 $\pm$ 9.6 \\
+run\_a & $\checkmark$ &  & 65.9 $\pm$ 14.0 & 56.2 $\pm$ 14.4 & 22.2 $\pm$ 8.3 \\
+run\_a &  & $\checkmark$ & 65.0 $\pm$ 14.2 & 56.1 $\pm$ 14.5 & 24.0 $\pm$ 9.5 \\
+run\_a & $\checkmark$ & $\checkmark$ & 66.2 $\pm$ 14.1 & 56.5 $\pm$ 14.5 & 21.3 $\pm$ 7.9 \\
+run\_b &  &  & 76.2 $\pm$ 6.4 & 68.1 $\pm$ 7.3 & 10.1 $\pm$ 1.7 \\
+run\_b & $\checkmark$ &  & 76.3 $\pm$ 6.4 & 68.0 $\pm$ 7.3 & 10.1 $\pm$ 1.4 \\
+run\_b &  & $\checkmark$ & 77.4 $\pm$ 5.6 & 68.3 $\pm$ 7.1 & 9.0 $\pm$ 2.2 \\
+run\_b & $\checkmark$ & $\checkmark$ & 76.7 $\pm$ 5.9 & 68.0 $\pm$ 7.1 & 9.6 $\pm$ 2.6 \\
+run\_c &  &  & 78.9 $\pm$ 5.5 & 73.8 $\pm$ 3.6 & 20.0 $\pm$ 5.3 \\
+run\_c & $\checkmark$ &  & 79.6 $\pm$ 5.6 & 74.2 $\pm$ 3.9 & 18.1 $\pm$ 3.8 \\
+run\_c &  & $\checkmark$ & 79.3 $\pm$ 4.7 & 73.9 $\pm$ 3.4 & 19.7 $\pm$ 5.8 \\
+run\_c & $\checkmark$ & $\checkmark$ & 80.0 $\pm$ 4.7 & 74.3 $\pm$ 3.6 & 18.1 $\pm$ 4.3 \\
+run\_d &  &  & 70.4 $\pm$ 10.7 & 61.4 $\pm$ 12.8 & 18.0 $\pm$ 12.3 \\
+run\_d & $\checkmark$ &  & 70.7 $\pm$ 10.9 & 61.6 $\pm$ 13.1 & 16.6 $\pm$ 10.1 \\
+run\_d &  & $\checkmark$ & 71.2 $\pm$ 10.9 & 61.6 $\pm$ 12.8 & 17.0 $\pm$ 12.0 \\
+run\_d & $\checkmark$ & $\checkmark$ & 71.3 $\pm$ 11.2 & 61.9 $\pm$ 13.1 & 15.7 $\pm$ 9.6 \\
 \bottomrule
 \end{tabular}
 \end{table}

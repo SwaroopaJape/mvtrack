@@ -14,6 +14,7 @@ import os
 
 import motmetrics as mm
 import numpy as np
+from scipy import stats
 from scipy.optimize import linear_sum_assignment
 
 import geometry
@@ -368,7 +369,7 @@ def main_table(methods):
 
 def robustness(methods):
   """evaluate_subset for every available robustness subset, n = 7..1. Returns (rows, summary) where
-  summary has mean and std over subsets per (method, n)."""
+  summary has the mean and sample sd (ddof=1, NaN for a single subset) over subsets per (method, n)."""
   import infer
   gt = load_gt(TEST_FRAMES)
   rows = []
@@ -387,7 +388,7 @@ def robustness(methods):
       entry = {'method': method, 'n_cams': n, 'n_subsets': len(sel)}
       for k in ('MODA', 'IDF1'):
         vals = np.array([r[k] for r in sel])
-        entry[f'{k}_mean'], entry[f'{k}_std'] = float(vals.mean()), float(vals.std())
+        entry[f'{k}_mean'], entry[f'{k}_sd'] = float(vals.mean()), sample_sd(vals)
       summary.append(entry)
   return rows, summary
 
@@ -411,9 +412,41 @@ def dynamic_run(method, seed, config, gt=None, thr_m=1.0):
   return evaluate(hyp, gt, TEST_FRAMES, thr_m), hyp, failures
 
 
+def sample_sd(vals):
+  """Sample standard deviation (ddof=1); NaN when there are fewer than 2 values (undefined)."""
+  vals = np.asarray(vals, dtype=float)
+  return float(vals.std(ddof=1)) if len(vals) > 1 else float('nan')
+
+
+def paired_tests(rows, methods, config='visibility-aware', baseline='plain', metric='IDF1'):
+  """Per method: paired comparison of `config` vs `baseline` on `metric` over the seeds both have.
+  Two-sided paired t-test and Wilcoxon signed-rank test (scipy.stats; exact for small n, zero differences
+  dropped). gain = config - baseline, so positive means `config` is better (for IDF1 / MOTA)."""
+  tests = []
+  for method in methods:
+    a = {r['seed']: r[metric] for r in rows if r['method'] == method and r['config'] == config}
+    b = {r['seed']: r[metric] for r in rows if r['method'] == method and r['config'] == baseline}
+    seeds = sorted(set(a) & set(b))
+    if not seeds:
+      continue
+    d = np.array([a[s] - b[s] for s in seeds], dtype=float)
+    entry = {'method': method, 'config': config, 'baseline': baseline, 'metric': metric, 'n_seeds': len(d),
+             'gain_mean': float(d.mean()), 'gain_sd': sample_sd(d), 'better': int((d > 0).sum()),
+             'worse': int((d < 0).sum()), 'ties': int((d == 0).sum())}
+    # Both tests are undefined when every difference is zero (or there is a single seed): report p = 1.
+    if len(d) < 2 or not np.any(d):
+      entry['t_p'], entry['wilcoxon_p'] = 1.0, 1.0
+    else:
+      entry['t_p'] = float(stats.ttest_rel([a[s] for s in seeds], [b[s] for s in seeds]).pvalue)
+      entry['wilcoxon_p'] = float(stats.wilcoxon(d).pvalue)
+    tests.append(entry)
+  return tests
+
+
 def dynamic_failure(methods, configs=('plain', 'visibility-aware'), seeds=None):
-  """IDF1/MOTA/IDsw per (method, config, seed) under the dynamic-failure schedules, and a summary with
-  mean and std over seeds."""
+  """IDF1/MOTA/IDsw per (method, config, seed) under the dynamic-failure schedules, a summary with mean
+  and sample sd (ddof=1) over seeds, and paired_tests of visibility-aware vs plain IDF1 per method (empty if either config
+  is missing). Returns (rows, summary, tests)."""
   import infer
   seeds = infer.FAIL_SEEDS if seeds is None else seeds
   gt = load_gt(TEST_FRAMES)
@@ -435,9 +468,10 @@ def dynamic_failure(methods, configs=('plain', 'visibility-aware'), seeds=None):
       entry = {'method': method, 'config': config, 'n_seeds': len(sel)}
       for k in ('IDF1', 'MOTA', 'IDsw'):
         vals = np.array([r[k] for r in sel], dtype=float)
-        entry[f'{k}_mean'], entry[f'{k}_std'] = float(vals.mean()), float(vals.std())
+        entry[f'{k}_mean'], entry[f'{k}_sd'] = float(vals.mean()), sample_sd(vals)
       summary.append(entry)
-  return rows, summary
+  tests = paired_tests(rows, methods) if {'plain', 'visibility-aware'} <= set(configs) else []
+  return rows, summary, tests
 
 
 # Train segments for tuning the visibility-aware tracker: consecutive annotated frames (40 each, like the test
@@ -517,13 +551,20 @@ def track_rows(method, cams=None):
   return None if path is None else run_tracker(infer.load_dets_m(path), TEST_FRAMES, tracker_params())
 
 
+def fmt_value(key, v):
+  """Floats to 2 decimals, except p-values (keys ending in '_p'), which keep 3 significant digits."""
+  if not isinstance(v, float):
+    return v
+  return f'{v:.3g}' if key.endswith('_p') else f'{v:.2f}'
+
+
 def save_csv(rows, path):
   os.makedirs(os.path.dirname(path), exist_ok=True)
   with open(path, 'w', newline='') as f:
     writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
     writer.writeheader()
     for r in rows:
-      writer.writerow({k: (f'{v:.2f}' if isinstance(v, float) else v) for k, v in r.items()})
+      writer.writerow({k: fmt_value(k, v) for k, v in r.items()})
 
 
 def latex_booktabs(rows, columns, path, caption, label, lower_better=('IDsw',)):

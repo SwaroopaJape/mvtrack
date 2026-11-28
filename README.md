@@ -21,7 +21,8 @@ evaluation (50 cm match radius); tracking uses the plain tracker at a 1 m match 
 | Run D | [XX] | [XX] | [XX] | [XX] | [XX] | [XX] |
 
 Dynamic camera failure: 3 of the 7 cameras go offline one at a time during the test sequence (10 seeds).
-IDF1 as mean ± std over seeds; gain is visibility-aware minus plain.
+IDF1 as mean ± sd (n = 10 seeds, sample sd); gain is visibility-aware minus plain; p from a paired
+t-test and a Wilcoxon signed-rank test (`outputs/results/dynamic_failure_tests.csv`).
 
 | Detector | IDF1 plain | IDF1 visibility-aware | Gain | p |
 |---|---|---|---|---|
@@ -31,13 +32,14 @@ IDF1 as mean ± std over seeds; gain is visibility-aware minus plain.
 | Run C | [XX] | [XX] | [XX] | [XX] |
 | Run D | [XX] | [XX] | [XX] | [XX] |
 
-Robustness to the number of cameras (mean over camera subsets):
+Robustness to the number of cameras (mean ± sd over k camera subsets of each size; k is in
+`outputs/results/robustness.csv`):
 
 ![Robustness vs number of cameras](report/figs/robustness.png)
 
 Tracking through camera failures:
 
-![Camera failure demo](outputs/figs/demo_failure.gif)
+![Camera failure demo](report/figs/demo_failure.gif)
 
 ## Method in brief
 
@@ -57,9 +59,11 @@ for 10 epochs at batch size 1, gradient-norm clipping at 10, and a guard that sk
 | Run | `--aug` | `--dropview` |
 |---|---|---|
 | A | no | no |
-| B | [XX] | [XX] |
-| C | [XX] | [XX] |
-| D | [XX] | [XX] |
+| B | yes | yes |
+| C | no | yes |
+| D | yes | no |
+
+The exact command, seed and git commit of each run are recorded in `outputs/results/run_{a,b,c,d}_meta.txt`.
 
 - `--aug`: per-view photometric changes (brightness, contrast, saturation, slight blur), a per-view random
   resized crop (area 0.8 to 1.0, aspect kept) with the image targets and the per-sample BEV sampling grid
@@ -151,11 +155,11 @@ environment activated, `python` works the same.
    `outputs/checkpoints/<run>/` (`epoch_XX.pth` weights and `last.pth` for resuming), per-epoch metrics to
    `outputs/results/<run>_log.csv`. Use tmux or similar for long runs.
    ```bash
-   uv run python train.py --run run_a
-   uv run python train.py --run <run> --aug            # augmentation
-   uv run python train.py --run <run> --dropview       # DropView
-   uv run python train.py --run <run> --aug --dropview
-   uv run python train.py --run <run> --resume         # continue from last.pth
+   uv run python train.py --run run_a                       # plain
+   uv run python train.py --run run_b --aug --dropview      # augmentation + DropView
+   uv run python train.py --run run_c --dropview            # DropView
+   uv run python train.py --run run_d --aug                 # augmentation
+   uv run python train.py --run run_a --resume              # continue a run from its last.pth
    ```
    Other options: `--epochs`, `--lr`, `--seed`, `-j/--num_workers`, `--cls_thres`, `--log_interval`,
    `--device`, `--root`.
@@ -180,7 +184,9 @@ environment activated, `python` works the same.
    uv run python baseline.py                      # test, all 7 cameras
    uv run python baseline.py --cams 1,3,5         # test, cameras C1, C3, C5 only
    ```
-   Other options: `--conf`, `--radius` (override the tuned values), `--imgsz`, `--threads`.
+   Other options: `--conf`, `--radius` (override the tuned values), `--imgsz`, `--threads`, and
+   `--detect-frames START:END [START:END ...]`, which only runs and caches YOLO for the annotated frames in
+   `[START, END)` and exits.
 
 7. **Tracker.**
    ```bash
@@ -194,7 +200,7 @@ environment activated, `python` works the same.
    `--tune-vis` tunes α, k and `max_misses_cap` under simulated camera failures on two train segments
    (frames 400 to 595 and 1200 to 1395) with late-fusion detections. Those frames need YOLO boxes first:
    ```bash
-   uv run python -c "import baseline; baseline.detect(list(range(400, 600, 5)) + list(range(1200, 1400, 5)))"
+   uv run python baseline.py --detect-frames 400:600 1200:1400
    uv run python tracker.py --tune-vis
    ```
 
@@ -204,6 +210,35 @@ environment activated, `python` works the same.
    ```bash
    uv run jupyter nbconvert --to notebook --execute --inplace analysis.ipynb
    ```
+
+## What's in the repo
+
+Git tracks code and summaries only: nothing per-frame, and nothing that needs a checkpoint to regenerate.
+
+- **Tracked:** all code, `README.md`, `NOTES.md`, `pyproject.toml`, `uv.lock`, `.gitignore`,
+  `analysis.ipynb` (outputs cleared), `report/figs/` and `report/main.tex`, and the summary files directly
+  in `outputs/results/`:
+  - `main_table.{csv,tex}`, `robustness.csv`, `robustness_subsets.csv`, `dynamic_failure*.{csv,tex}`,
+    `ablation*.{csv,tex}`, `late_fusion_test.csv`
+  - tuned parameters (`late_fusion_params.json`, `tracker_params.json`, `tracker_vis_params.json`) and
+    their tuning grids (`late_fusion_tune_*.csv`, `tracker_tune.csv`, `tracker_vis_tune.csv`)
+  - `run_{a,b,c,d}_log.csv` (per-epoch training metrics) and `run_{a,b,c,d}_meta.txt` (command, seed,
+    git HEAD)
+- **Not tracked (regenerate):** `data/`, `.tmp/`, `outputs/checkpoints/`, `outputs/detections/`,
+  `outputs/weights/`, `outputs/figs/`, the per-frame dumps in `outputs/results/<run>/`, and everything from
+  `--smoke`.
+
+To regenerate everything that is not tracked, in order (times on one RTX 5050 Laptop GPU and its CPU):
+
+| Step | Command | Writes | Time |
+|---|---|---|---|
+| 1. Train | `uv run python train.py --run run_a` (and B to D, see "How to run") | `outputs/checkpoints/<run>/`, `outputs/results/<run>_log.csv` | about 45 to 55 min per run (GPU) |
+| 2. Infer | `uv run python infer.py --run run_a` (and B to D) | `outputs/detections/<run>/<subset>/` | about 14 to 20 min per run (GPU) |
+| 3. YOLO cache | `uv run python baseline.py --tune`, `uv run python baseline.py`, `uv run python baseline.py --detect-frames 400:600 1200:1400` | `outputs/weights/yolo/`, `outputs/detections/late_fusion/` | about 1 s per image, about 18 min for the 1051 cached images (CPU) |
+| 4. Notebook | `uv run jupyter nbconvert --to notebook --execute --inplace analysis.ipynb` | `outputs/results/*` tables, `report/figs/` | under 1 min (CPU, reads cached detections) |
+
+Steps 2 and 3 are independent. Step 4 needs both. The tuned parameter files are tracked, so steps 1 to 4
+reproduce the tables without retuning; the tuning commands are in "How to run".
 
 ## Repository layout
 
@@ -218,7 +253,7 @@ ui/render.py        plotting functions shared by the notebook and the UI
 mvdet/              vendored MVDet (models, datasets, trainer, evaluation)
 data/Wildtrack/     the dataset (not in git)
 outputs/            checkpoints, detections, weights, figures (not in git, except outputs/results/)
-outputs/results/    result tables, tuned parameters, training logs
+outputs/results/    summary tables, tuned parameters, tuning grids, training logs and run metadata
 report/figs/        figures for the report
 NOTES.md            notes for the Methods section (geometry, baseline, tracker formulas)
 pyproject.toml      dependencies (uv), PyTorch from the cu128 index
@@ -246,7 +281,8 @@ pyproject.toml      dependencies (uv), PyTorch from the cu128 index
 - **Wildtrack** dataset: T. Chavdarova et al., "WILDTRACK: A Multi-camera HD Dataset for Dense Unscripted
   Pedestrian Detection", CVPR 2018. See the dataset's README for its terms of use.
 - **MVDet**: Y. Hou, L. Zheng, S. Gould, "Multiview Detection with Feature Perspective Transformation",
-  ECCV 2020 (https://github.com/hou-yz/MVDet). Vendored in `mvdet/`. License: [XX]. Changes made here:
+  ECCV 2020 (https://github.com/hou-yz/MVDet). Vendored in `mvdet/`. No license file upstream; used for academic purposes with attribution.
+  Changes made here:
   - `datasets/Wildtrack.py`, `datasets/MultiviewX.py`: `np.prod` fix for numpy 2.
   - `models/persp_trans_detector.py`: kornia `warp_perspective` replaced by precomputed fp32 sampling grids
     (horizon cells masked); per-sample grids for cropped images, a DropView mask and a BEV flip in
@@ -254,8 +290,8 @@ pyproject.toml      dependencies (uv), PyTorch from the cu128 index
   - `evaluation/pyeval/evaluateDetection.py`: loads one-row files correctly (`ndmin=2`) and evaluates every
     given frame, not only frames with detections.
   - `evaluation/pyeval/CLEAR_MOD_HUN.py`: frame count taken from both ground truth and detections.
-- **DropView** follows GMVD: J. Vora et al., "Bringing Generalization to Deep Multi-View Pedestrian
-  Detection", WACV Workshops 2023.
-- **Per-view augmentation with consistent geometry** follows MVAug: M. Engilberge et al., "Two-level Data
-  Augmentation for Calibrated Multi-view Detection", WACV 2023.
+- **DropView** follows GMVD: J. Vora, S. Dutta, K. Jain, S. Karthik, V. Gandhi, "Bringing Generalization
+  to Deep Multi-View Pedestrian Detection", WACV Workshops 2023.
+- **Per-view augmentation with consistent geometry** follows MVAug: M. Engilberge, H. Shi, Z. Wang,
+  P. Fua, "Two-level Data Augmentation for Calibrated Multi-view Detection", WACV 2023.
 - **YOLO** for the late-fusion baseline: Ultralytics (https://github.com/ultralytics/ultralytics), AGPL-3.0.

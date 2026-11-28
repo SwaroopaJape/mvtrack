@@ -3,6 +3,7 @@
   uv run python baseline.py --tune             # grid-search conf and radius on 40 train frames
   uv run python baseline.py                    # score the 40 test frames with the tuned values
   uv run python baseline.py --cams 1,3,5       # same, using only cameras C1, C3, C5 (1-based)
+  uv run python baseline.py --detect-frames 400:600 1200:1400   # only run and cache YOLO for these frames
 
 Runs on CPU. Raw YOLO boxes are cached per frame and camera in outputs/detections/late_fusion/raw/,
 so detection runs only once per frame. Detections are written in MVDet's res format (frame, grid_x,
@@ -35,7 +36,9 @@ GRID_SHAPE = (480, 1440)
 CONF_FLOOR = 0.05
 PERSON_CLASS = 0
 # MVDet's split: first 90% of the 400 annotated frames (0, 5, ..., 1795) train, the rest test.
-TRAIN_FRAMES = list(range(0, 1800, 5))
+# Annotated frames are 5 frame indices apart.
+FRAME_STEP = 5
+TRAIN_FRAMES = list(range(0, 1800, FRAME_STEP))
 TEST_FRAMES = list(range(1800, 2000, 5))
 # ~40 train frames for tuning, spread over the whole train sequence.
 TUNE_FRAMES = TRAIN_FRAMES[::9]
@@ -175,8 +178,18 @@ def tune(cams):
   return best
 
 
+def parse_frame_range(spec):
+  """'START:END' -> annotated frames START, START+5, ... < END (END exclusive, like range())."""
+  start, end = (int(v) for v in spec.split(':'))
+  if start % FRAME_STEP or start < 0 or end <= start:
+    raise argparse.ArgumentTypeError(f'{spec}: need 0 <= START < END with START a multiple of {FRAME_STEP}')
+  return list(range(start, end, FRAME_STEP))
+
+
 def main():
   parser = argparse.ArgumentParser()
+  parser.add_argument('--detect-frames', nargs='+', type=parse_frame_range, metavar='START:END',
+                      help='only run and cache YOLO for annotated frames in [START, END) (step 5), then exit')
   parser.add_argument('--cams', default='1,2,3,4,5,6,7', help='1-based camera ids, e.g. 1,3,5')
   parser.add_argument('--tune', action='store_true', help='grid-search conf and radius on 40 train frames')
   parser.add_argument('--conf', type=float, help='override the tuned confidence threshold')
@@ -187,6 +200,13 @@ def main():
   cams = sorted(int(c) - 1 for c in args.cams.split(','))
   assert all(0 <= c < NUM_CAM for c in cams), f'--cams must be in 1..{NUM_CAM}'
   os.makedirs(RESULTS_DIR, exist_ok=True)
+
+  if args.detect_frames:
+    frames = sorted({f for r in args.detect_frames for f in r})
+    s_per_img = detect(frames, args.imgsz, args.threads)
+    print(f'{len(frames)} frames ({frames[0]}..{frames[-1]}): '
+          + ('already cached' if s_per_img is None else f'YOLO {s_per_img:.2f} s/image on CPU'))
+    return
 
   frames = TUNE_FRAMES if args.tune else TEST_FRAMES
   s_per_img = detect(frames, args.imgsz, args.threads)

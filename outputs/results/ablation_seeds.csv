@@ -9,33 +9,193 @@ late_fusion,plain,6,66.43,59.03,29
 late_fusion,plain,7,58.87,48.63,35
 late_fusion,plain,8,55.66,48.95,34
 late_fusion,plain,9,63.83,54.73,29
-late_fusion,adaptive R,0,70.01,64.08,32
-late_fusion,adaptive R,1,65.53,54.73,34
-late_fusion,adaptive R,2,63.73,54.10,30
-late_fusion,adaptive R,3,66.46,55.25,27
-late_fusion,adaptive R,4,59.46,48.63,30
-late_fusion,adaptive R,5,68.52,58.61,23
-late_fusion,adaptive R,6,69.11,60.92,29
-late_fusion,adaptive R,7,59.41,49.58,33
-late_fusion,adaptive R,8,60.56,52.52,26
-late_fusion,adaptive R,9,63.99,55.04,29
-late_fusion,adaptive coasting,0,60.65,60.40,37
-late_fusion,adaptive coasting,1,62.71,52.31,37
-late_fusion,adaptive coasting,2,61.47,54.20,31
-late_fusion,adaptive coasting,3,65.80,54.83,33
-late_fusion,adaptive coasting,4,60.48,51.37,29
-late_fusion,adaptive coasting,5,67.69,58.61,25
-late_fusion,adaptive coasting,6,65.96,58.30,31
-late_fusion,adaptive coasting,7,58.65,48.95,33
-late_fusion,adaptive coasting,8,55.10,48.32,39
-late_fusion,adaptive coasting,9,64.11,55.36,28
-late_fusion,visibility-aware,0,66.24,63.45,34
-late_fusion,visibility-aware,1,64.14,54.41,37
-late_fusion,visibility-aware,2,60.30,53.99,32
-late_fusion,visibility-aware,3,66.05,55.36,28
-late_fusion,visibility-aware,4,61.51,49.79,28
-late_fusion,visibility-aware,5,67.45,58.09,26
-late_fusion,visibility-aware,6,66.94,61.13,27
-late_fusion,visibility-aware,7,55.80,48.53,38
-late_fusion,visibility-aware,8,59.81,51.37,31
-late_fusion,visibility-aware,9,64.22,55.46,29
+late_fusion,adaptive R,0,70.25,64.08,32
+late_fusion,adaptive R,1,65.53,53.57,33
+late_fusion,adaptive R,2,64.32,54.20,29
+late_fusion,adaptive R,3,66.25,55.04,28
+late_fusion,adaptive R,4,61.69,51.79,28
+late_fusion,adaptive R,5,68.28,56.41,26
+late_fusion,adaptive R,6,68.64,59.03,27
+late_fusion,adaptive R,7,60.22,50.00,31
+late_fusion,adaptive R,8,62.00,51.05,28
+late_fusion,adaptive R,9,63.64,52.73,31
+late_fusion,adaptive coasting,0,64.34,61.55,34
+late_fusion,adaptive coasting,1,65.80,53.05,34
+late_fusion,adaptive coasting,2,64.63,54.41,30
+late_fusion,adaptive coasting,3,66.92,54.94,31
+late_fusion,adaptive coasting,4,60.08,50.74,30
+late_fusion,adaptive coasting,5,71.26,59.14,23
+late_fusion,adaptive coasting,6,67.61,59.14,28
+late_fusion,adaptive coasting,7,59.18,48.84,34
+late_fusion,adaptive coasting,8,55.48,48.53,38
+late_fusion,adaptive coasting,9,63.83,54.73,29
+late_fusion,visibility-aware,0,70.44,64.29,31
+late_fusion,visibility-aware,1,66.63,53.68,32
+late_fusion,visibility-aware,2,65.41,54.52,28
+late_fusion,visibility-aware,3,66.25,55.04,28
+late_fusion,visibility-aware,4,62.73,53.15,26
+late_fusion,visibility-aware,5,71.30,56.72,25
+late_fusion,visibility-aware,6,69.82,59.14,26
+late_fusion,visibility-aware,7,60.30,50.11,31
+late_fusion,visibility-aware,8,62.94,50.95,28
+late_fusion,visibility-aware,9,63.57,52.52,31
+run_a,plain,0,73.78,59.56,16
+run_a,plain,1,71.20,55.57,14
+run_a,plain,2,64.91,53.99,22
+run_a,plain,3,72.64,70.38,42
+run_a,plain,4,29.18,20.90,16
+run_a,plain,5,71.12,66.28,22
+run_a,plain,6,58.69,46.64,24
+run_a,plain,7,72.02,67.23,30
+run_a,plain,8,55.40,52.21,39
+run_a,plain,9,74.21,65.23,29
+run_a,adaptive R,0,73.78,59.56,16
+run_a,adaptive R,1,71.20,55.57,14
+run_a,adaptive R,2,68.51,54.73,15
+run_a,adaptive R,3,74.84,71.64,39
+run_a,adaptive R,4,29.32,21.22,14
+run_a,adaptive R,5,71.81,66.18,20
+run_a,adaptive R,6,58.20,47.16,21
+run_a,adaptive R,7,73.98,67.02,29
+run_a,adaptive R,8,62.25,53.78,29
+run_a,adaptive R,9,74.94,65.65,25
+run_a,adaptive coasting,0,73.78,59.56,16
+run_a,adaptive coasting,1,71.66,55.99,14
+run_a,adaptive coasting,2,69.83,54.73,15
+run_a,adaptive coasting,3,73.10,70.80,40
+run_a,adaptive coasting,4,29.18,20.90,16
+run_a,adaptive coasting,5,71.40,66.70,20
+run_a,adaptive coasting,6,58.69,46.64,24
+run_a,adaptive coasting,7,72.33,67.44,29
+run_a,adaptive coasting,8,55.71,52.52,38
+run_a,adaptive coasting,9,74.77,65.44,28
+run_a,visibility-aware,0,73.78,59.56,16
+run_a,visibility-aware,1,72.08,56.20,14
+run_a,visibility-aware,2,70.05,54.83,13
+run_a,visibility-aware,3,73.78,71.95,37
+run_a,visibility-aware,4,29.32,21.22,14
+run_a,visibility-aware,5,72.45,66.60,18
+run_a,visibility-aware,6,58.20,47.16,21
+run_a,visibility-aware,7,74.29,67.23,28
+run_a,visibility-aware,8,62.47,53.99,28
+run_a,visibility-aware,9,75.50,65.86,24
+run_b,plain,0,73.98,64.29,7
+run_b,plain,1,78.03,69.85,11
+run_b,plain,2,79.03,69.01,11
+run_b,plain,3,85.83,78.47,9
+run_b,plain,4,74.73,70.17,12
+run_b,plain,5,82.01,74.58,8
+run_b,plain,6,67.06,59.14,10
+run_b,plain,7,72.34,67.75,12
+run_b,plain,8,66.67,53.89,11
+run_b,plain,9,82.52,73.63,10
+run_b,adaptive R,0,71.75,63.87,10
+run_b,adaptive R,1,78.16,69.75,12
+run_b,adaptive R,2,78.84,69.01,12
+run_b,adaptive R,3,83.67,78.47,11
+run_b,adaptive R,4,76.50,69.96,10
+run_b,adaptive R,5,82.01,73.95,8
+run_b,adaptive R,6,66.54,59.14,10
+run_b,adaptive R,7,73.88,67.96,11
+run_b,adaptive R,8,67.16,53.99,9
+run_b,adaptive R,9,84.41,73.74,8
+run_b,adaptive coasting,0,74.69,64.50,6
+run_b,adaptive coasting,1,79.78,70.06,9
+run_b,adaptive coasting,2,79.10,69.12,11
+run_b,adaptive coasting,3,85.83,78.47,9
+run_b,adaptive coasting,4,76.18,69.96,13
+run_b,adaptive coasting,5,82.78,74.47,8
+run_b,adaptive coasting,6,71.90,59.77,6
+run_b,adaptive coasting,7,72.54,67.96,11
+run_b,adaptive coasting,8,68.14,54.52,8
+run_b,adaptive coasting,9,82.70,73.84,9
+run_b,visibility-aware,0,72.09,63.97,10
+run_b,visibility-aware,1,79.78,70.06,9
+run_b,visibility-aware,2,78.91,69.12,12
+run_b,visibility-aware,3,83.67,78.47,11
+run_b,visibility-aware,4,74.43,68.80,15
+run_b,visibility-aware,5,81.96,73.84,8
+run_b,visibility-aware,6,68.96,59.45,8
+run_b,visibility-aware,7,74.07,68.17,10
+run_b,visibility-aware,8,68.62,54.62,6
+run_b,visibility-aware,9,84.54,73.84,7
+run_c,plain,0,82.72,74.68,15
+run_c,plain,1,81.23,76.79,19
+run_c,plain,2,80.39,75.84,18
+run_c,plain,3,84.72,79.31,18
+run_c,plain,4,67.80,69.96,32
+run_c,plain,5,81.01,75.74,25
+run_c,plain,6,78.79,71.95,17
+run_c,plain,7,79.26,71.85,21
+run_c,plain,8,70.44,67.02,14
+run_c,plain,9,82.75,75.32,21
+run_c,adaptive R,0,83.23,75.11,14
+run_c,adaptive R,1,83.46,77.94,13
+run_c,adaptive R,2,80.77,75.63,17
+run_c,adaptive R,3,85.05,79.31,18
+run_c,adaptive R,4,71.61,70.80,26
+run_c,adaptive R,5,82.17,76.58,20
+run_c,adaptive R,6,78.58,72.79,15
+run_c,adaptive R,7,77.75,72.27,18
+run_c,adaptive R,8,68.86,65.86,19
+run_c,adaptive R,9,84.94,75.74,21
+run_c,adaptive coasting,0,81.87,74.68,16
+run_c,adaptive coasting,1,81.23,76.79,19
+run_c,adaptive coasting,2,80.34,75.74,18
+run_c,adaptive coasting,3,84.72,79.31,18
+run_c,adaptive coasting,4,68.14,69.85,32
+run_c,adaptive coasting,5,81.01,75.74,25
+run_c,adaptive coasting,6,78.79,71.95,17
+run_c,adaptive coasting,7,79.26,71.85,21
+run_c,adaptive coasting,8,75.33,68.07,10
+run_c,adaptive coasting,9,82.71,75.21,21
+run_c,visibility-aware,0,83.18,75.21,14
+run_c,visibility-aware,1,83.46,77.94,13
+run_c,visibility-aware,2,79.93,75.42,18
+run_c,visibility-aware,3,85.05,79.31,18
+run_c,visibility-aware,4,71.67,70.90,27
+run_c,visibility-aware,5,82.17,76.47,21
+run_c,visibility-aware,6,77.95,73.00,14
+run_c,visibility-aware,7,77.64,72.06,20
+run_c,visibility-aware,8,73.75,67.12,15
+run_c,visibility-aware,9,84.94,75.74,21
+run_d,plain,0,74.26,62.61,15
+run_d,plain,1,75.53,65.97,14
+run_d,plain,2,73.21,62.50,9
+run_d,plain,3,73.03,71.11,48
+run_d,plain,4,44.97,31.51,11
+run_d,plain,5,78.03,69.43,8
+run_d,plain,6,60.25,48.53,12
+run_d,plain,7,76.77,71.43,26
+run_d,plain,8,67.00,57.88,26
+run_d,plain,9,81.24,72.69,11
+run_d,adaptive R,0,74.64,62.82,13
+run_d,adaptive R,1,75.53,65.97,14
+run_d,adaptive R,2,73.01,62.39,9
+run_d,adaptive R,3,72.59,73.32,40
+run_d,adaptive R,4,44.85,31.41,11
+run_d,adaptive R,5,77.83,69.54,8
+run_d,adaptive R,6,60.25,48.53,12
+run_d,adaptive R,7,77.64,71.85,25
+run_d,adaptive R,8,68.55,57.67,24
+run_d,adaptive R,9,82.31,73.00,10
+run_d,adaptive coasting,0,74.17,62.92,14
+run_d,adaptive coasting,1,77.25,66.39,13
+run_d,adaptive coasting,2,74.06,62.71,8
+run_d,adaptive coasting,3,73.03,71.11,48
+run_d,adaptive coasting,4,45.02,31.72,12
+run_d,adaptive coasting,5,78.03,69.43,8
+run_d,adaptive coasting,6,60.25,48.53,12
+run_d,adaptive coasting,7,79.15,72.06,23
+run_d,adaptive coasting,8,69.97,58.51,21
+run_d,adaptive coasting,9,81.36,72.69,11
+run_d,visibility-aware,0,74.59,62.92,13
+run_d,visibility-aware,1,77.25,66.39,13
+run_d,visibility-aware,2,74.31,62.71,8
+run_d,visibility-aware,3,72.14,73.21,40
+run_d,visibility-aware,4,44.90,31.62,12
+run_d,visibility-aware,5,77.83,69.54,8
+run_d,visibility-aware,6,60.25,48.53,12
+run_d,visibility-aware,7,80.02,72.48,22
+run_d,visibility-aware,8,69.59,58.82,19
+run_d,visibility-aware,9,82.43,73.00,10

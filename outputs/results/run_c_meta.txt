@@ -1,0 +1,4 @@
+command: uv run python train.py --run run_c --dropview
+flags: --dropview
+seed: 1 (train.py default, --seed not passed)
+git_head: 87f12b36ad4758ab91f23c3e009f54873c9f4ce3 (git rev-parse HEAD when this file was written, 2026-11-28; the run itself used the working tree at launch time)
