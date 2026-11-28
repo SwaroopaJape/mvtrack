@@ -14,23 +14,24 @@ evaluation (50 cm match radius); tracking uses the plain tracker at a 1 m match 
 
 | Method | MODA | MODP | P | R | IDF1 | MOTA |
 |---|---|---|---|---|---|---|
-| Late fusion (YOLO) | [XX] | [XX] | [XX] | [XX] | [XX] | [XX] |
-| Run A | [XX] | [XX] | [XX] | [XX] | [XX] | [XX] |
-| Run B | [XX] | [XX] | [XX] | [XX] | [XX] | [XX] |
-| Run C | [XX] | [XX] | [XX] | [XX] | [XX] | [XX] |
-| Run D | [XX] | [XX] | [XX] | [XX] | [XX] | [XX] |
+| Late fusion (YOLO) | 61.8 | 62.3 | 80.4 | 81.7 | 71.3 | 59.1 |
+| Run A | 84.0 | 72.8 | 92.2 | 91.8 | 84.1 | 80.2 |
+| Run B | 83.2 | 74.3 | 95.7 | 87.1 | 85.8 | 80.3 |
+| Run C | 84.5 | 75.2 | 92.8 | 91.6 | 87.2 | 83.2 |
+| Run D | 86.8 | 74.4 | 92.1 | 95.0 | 88.0 | 85.4 |
 
 Dynamic camera failure: 3 of the 7 cameras go offline one at a time during the test sequence (10 seeds).
 IDF1 as mean ± sd (n = 10 seeds, sample sd); gain is visibility-aware minus plain; p from a paired
-t-test and a Wilcoxon signed-rank test (`outputs/results/dynamic_failure_tests.csv`).
+t-test and a Wilcoxon signed-rank test, both two-sided (`outputs/results/dynamic_failure_tests.csv`).
+Better/worse counts seeds where visibility-aware IDF1 is higher/lower than plain (ties not shown).
 
-| Detector | IDF1 plain | IDF1 visibility-aware | Gain | p |
-|---|---|---|---|---|
-| Late fusion (YOLO) | [XX] | [XX] | [XX] | [XX] |
-| Run A | [XX] | [XX] | [XX] | [XX] |
-| Run B | [XX] | [XX] | [XX] | [XX] |
-| Run C | [XX] | [XX] | [XX] | [XX] |
-| Run D | [XX] | [XX] | [XX] | [XX] |
+| Detector | IDF1 plain | IDF1 visibility-aware | Gain | Better/worse | p (t-test) | p (Wilcoxon) |
+|---|---|---|---|---|---|---|
+| Late fusion (YOLO) | 63.5 ± 4.2 | 65.9 ± 3.7 | +2.45 ± 2.61 | 8/2 | 0.016 | 0.010 |
+| Run A | 64.3 ± 14.0 | 66.2 ± 14.1 | +1.88 ± 2.41 | 8/1 | 0.036 | 0.012 |
+| Run B | 76.2 ± 6.5 | 76.7 ± 5.9 | +0.49 ± 1.62 | 5/5 | 0.367 | 0.625 |
+| Run C | 78.9 ± 5.5 | 80.0 ± 4.7 | +1.06 ± 1.81 | 7/3 | 0.096 | 0.131 |
+| Run D | 70.4 ± 10.7 | 71.3 ± 11.2 | +0.90 ± 1.32 | 6/3 | 0.059 | 0.074 |
 
 Robustness to the number of cameras (mean ± sd over k camera subsets of each size; k is in
 `outputs/results/robustness.csv`):
@@ -40,6 +41,9 @@ Robustness to the number of cameras (mean ± sd over k camera subsets of each si
 Tracking through camera failures:
 
 ![Camera failure demo](report/figs/demo_failure.gif)
+
+Example seed 8, chosen as the largest of 10 (ID switches 39 → 28); the median reduction is 3.5. Camera
+positions are approximate; C1 and C4 are drawn apart for legibility.
 
 ## Method in brief
 
