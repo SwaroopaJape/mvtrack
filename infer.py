@@ -1,4 +1,4 @@
-"""Detection outputs shared by inference, analysis and the UI.
+"""Detection outputs shared by inference and analysis.
 
 Layout (the contract inference must write and analysis reads):
   outputs/detections/<method>/<subset>/test.txt       MVDet res format: 'frame grid_x grid_y' (%d), after NMS,

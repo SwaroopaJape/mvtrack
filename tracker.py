@@ -246,9 +246,9 @@ def load_dets(res_fpath):
   return out
 
 
-def evaluate(hyp_rows, gt_rows, frames, thr_m=1.0):
-  """motmetrics on ground positions: Euclidean distance (m), pairs farther than thr_m cannot match.
-  Returns dict with idf1, mota (%), motp_m (mean matched distance), motp_pct (1 - d/thr), switches, ..."""
+def accumulate(hyp_rows, gt_rows, frames, thr_m=1.0):
+  """motmetrics accumulator on ground positions: Euclidean distance (m), pairs farther than thr_m cannot
+  match."""
   acc = mm.MOTAccumulator(auto_id=False)
   for frame in frames:
     g = gt_rows[gt_rows[:, 0] == frame]
@@ -257,6 +257,13 @@ def evaluate(hyp_rows, gt_rows, frames, thr_m=1.0):
       np.zeros((len(g), len(h)))
     d[d > thr_m] = np.nan
     acc.update(g[:, 1].astype(int).tolist(), h[:, 1].astype(int).tolist(), d, frameid=frame)
+  return acc
+
+
+def evaluate(hyp_rows, gt_rows, frames, thr_m=1.0):
+  """motmetrics on ground positions (see accumulate).
+  Returns dict with idf1, mota (%), motp_m (mean matched distance), motp_pct (1 - d/thr), switches, ..."""
+  acc = accumulate(hyp_rows, gt_rows, frames, thr_m)
   mh = mm.metrics.create()
   s = mh.compute(acc, metrics=['idf1', 'mota', 'motp', 'num_switches', 'precision', 'recall',
                                'mostly_tracked', 'num_unique_objects', 'num_false_positives', 'num_misses'],
@@ -542,6 +549,48 @@ def dynamic_timeline(method, seed, configs=('plain', 'visibility-aware'), window
     out[config] = windowed_idf1(res[1], gt, TEST_FRAMES, window)
     out['failures'] = res[2]
   return out
+
+
+def switch_events(hyp_rows, gt_rows, frames, thr_m=1.0):
+  """motmetrics SWITCH events as (n, 4) rows: frame, hyp track id, x_m, y_m (the new track's position)."""
+  ev = accumulate(hyp_rows, gt_rows, frames, thr_m).mot_events
+  ev = ev[ev['Type'] == 'SWITCH']
+  out = []
+  for (frame, _), r in ev.iterrows():
+    h = hyp_rows[(hyp_rows[:, 0] == frame) & (hyp_rows[:, 1] == r['HId'])]
+    out.append((frame, r['HId'], h[0, 2], h[0, 3]))
+  return np.array(out, dtype=float).reshape(-1, 4)
+
+
+def failure_demo(method, seed, configs=('plain', 'visibility-aware'), thr_m=1.0):
+  """Everything the failure GIF draws for one schedule: {'failures': [(frame, cam)], 'active': {frame: cams},
+  'gt': GT rows, config: {'hyp': track rows, 'switches': switch_events rows, 'IDsw': int}}, or None if the
+  method lacks detections for a camera set in the schedule."""
+  import infer
+  gt = load_gt(TEST_FRAMES)
+  failures, active = infer.failure_schedule(seed)
+  out = {'failures': failures, 'active': active, 'gt': gt}
+  for config in configs:
+    res = dynamic_run(method, seed, config, gt, thr_m)
+    if res is None:
+      return None
+    hyp = res[1]
+    out[config] = {'hyp': hyp, 'switches': switch_events(hyp, gt, TEST_FRAMES, thr_m), 'IDsw': res[0]['IDsw']}
+  return out
+
+
+def pick_demo_seed(method, seeds=None, thr_m=1.0):
+  """Seed with the largest (plain - visibility-aware) ID-switch difference. Returns (seed, {seed: (plain IDsw,
+  vis-aware IDsw)}, median difference over seeds), so a caption can say how favourable the example is."""
+  import infer
+  seeds = infer.FAIL_SEEDS if seeds is None else seeds
+  gt = load_gt(TEST_FRAMES)
+  idsw = {s: tuple(dynamic_run(method, s, c, gt, thr_m)[0]['IDsw'] for c in ('plain', 'visibility-aware'))
+          for s in seeds}
+  diffs = {s: p - v for s, (p, v) in idsw.items()}
+  # Ties go to the lowest seed.
+  best = max(seeds, key=lambda s: (diffs[s], -s))
+  return best, idsw, float(np.median(list(diffs.values())))
 
 
 def track_rows(method, cams=None):

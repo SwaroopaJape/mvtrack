@@ -249,7 +249,7 @@ infer.py            detection-output layout, camera subsets, failure schedules, 
 baseline.py         late-fusion baseline (YOLO per view, ground projection, greedy fusion)
 tracker.py          Kalman + Hungarian tracker, visibility-aware mode, motmetrics evaluation, experiments
 analysis.ipynb      analysis and figures; calls the .py files, never trains
-ui/render.py        plotting functions shared by the notebook and the UI
+render.py           plotting functions for the notebook and the demo GIF
 mvdet/              vendored MVDet (models, datasets, trainer, evaluation)
 data/Wildtrack/     the dataset (not in git)
 outputs/            checkpoints, detections, weights, figures (not in git, except outputs/results/)
