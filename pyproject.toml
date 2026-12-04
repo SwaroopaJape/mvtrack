@@ -1,7 +1,7 @@
 [project]
 name = "mvtrack"
 version = "0.1.0"
-description = "Add your description here"
+description = "Multi-camera pedestrian detection and tracking that survives camera failures (MVDet + DropView + visibility-aware Kalman tracker)"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
