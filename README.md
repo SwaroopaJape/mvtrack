@@ -276,8 +276,9 @@ NOTES.md          geometry and method details
 - **Evaluation.** MVDet's Python MODA code, changed so that frames with no detections count as misses (the original
   skipped them, which inflated scores for subsets where the model finds nobody).
 - **Comparison with the MVDet paper.** Our run A reaches 84.0 MODA against 88.2 in the paper. We use MVDet's Python
-  evaluation, which its authors note scores 0–2 points below their MATLAB tool, and our training setup differs
-  (bf16, frozen stem, a single training seed).
+  evaluation, which its authors note scores 0–2 points below their MATLAB tool, and our training setup differs:
+  bf16, a single training seed, and frozen first ResNet layers that keep their random initial values (the backbone
+  is not ImageNet-initialised). Loading pretrained weights would likely improve every run.
 
 ## Credits
 
