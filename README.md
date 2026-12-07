@@ -10,7 +10,7 @@ cameras freeze, disconnect or get blocked.
 into a single bird's-eye map, detects every pedestrian on it, and tracks each one over time with a stable ID.
 It is built to keep working when cameras drop out.
 
-![Plain vs visibility-aware tracking while cameras fail](report/figs/demo_failure.gif)
+![Plain vs visibility-aware tracking while cameras fail](figs/demo_failure.gif)
 
 *Three cameras fail during the test sequence (grey squares). Top: plain tracker. Bottom: our visibility-aware
 tracker. Each colour is one track ID; red rings mark identity switches (39 vs 28 in this example; the median
@@ -143,7 +143,7 @@ MODA, mean over the camera subsets of each size:
 | Run C: + DropView | 84.5 | **81.3** | **75.7** | **67.0** | **55.7** | **43.9** | 13.6 |
 | Run D: + aug | **86.8** | 80.3 | 62.5 | 48.3 | 26.7 | 6.4 | 0.4 |
 
-![MODA and IDF1 vs number of cameras](report/figs/robustness.png)
+![MODA and IDF1 vs number of cameras](figs/robustness.png)
 
 ### Cameras failing during tracking
 
@@ -259,7 +259,7 @@ demo.ipynb        end-to-end demo on real test frames
 analysis.ipynb    builds every table and figure from saved detections
 mvdet/            vendored MVDet code (with our fixes, see below)
 outputs/results/  result tables (CSV, LaTeX), tuned parameters, training logs
-report/figs/      figures used in the report
+figs/             figures used in the report
 NOTES.md          geometry and method details
 ```
 
