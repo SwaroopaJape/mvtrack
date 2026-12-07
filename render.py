@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image
 
 REPO = os.path.dirname(os.path.abspath(__file__))
-REPORT_FIGS = os.path.join(REPO, 'report', 'figs')
+FIGS_DIR = os.path.join(REPO, 'figs')
 # World extent of the Wildtrack grid in metres: X in [-3, 9), Y in [-9, 27).
 X_RANGE = (-3.0, 9.0)
 Y_RANGE = (-9.0, 27.0)
@@ -122,7 +122,7 @@ def trajectories(ax, rows, title=None, min_len=2, frame_step=5):
   ground_axes(ax, title)
 
 
-def save(fig, name, out_dir=REPORT_FIGS):
+def save(fig, name, out_dir=FIGS_DIR):
   """Save as <out_dir>/<name>.pdf and .png (200 dpi). Returns the two paths."""
   os.makedirs(out_dir, exist_ok=True)
   paths = [os.path.join(out_dir, f'{name}.{ext}') for ext in ('pdf', 'png')]
@@ -205,11 +205,12 @@ def failure_panel(ax, frame, demo, config, cam_pos, trail=5, ring_frames=2, fram
   ax.set_title(f'{label}: {n_sw} ID switches so far', fontsize=11, loc='left')
 
 
-def render_failure_gif(detector, seed, out_path, demo=None, title_note='example seed', fps=2, width_px=1200,
+def render_failure_gif(detector, seed, out_path=None, demo=None, title_note='example seed', fps=2, width_px=1200,
                        still_frames=(), still_dir=None):
   """Dynamic-failure demo GIF: plain (top) vs visibility-aware (bottom) tracking on the same detections and
-  failure schedule. matplotlib draws each frame, Pillow writes the GIF. still_frames (frame numbers) are
-  also saved as PNGs to still_dir. Returns the GIF path."""
+  failure schedule. matplotlib draws each frame, Pillow writes the GIF (default FIGS_DIR/demo_failure.gif).
+  still_frames (frame numbers) are also saved as PNGs to still_dir. Returns the GIF path."""
+  out_path = os.path.join(FIGS_DIR, 'demo_failure.gif') if out_path is None else out_path
   import tracker
   demo = tracker.failure_demo(detector, seed) if demo is None else demo
   if demo is None:

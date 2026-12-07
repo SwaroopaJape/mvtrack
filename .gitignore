@@ -18,12 +18,3 @@ checkpoints/
 *.pt
 *.ckpt
 .tmp/
-# LaTeX build files for the report.
-report/**/*.aux
-report/**/*.log
-report/**/*.out
-report/**/*.bbl
-report/**/*.blg
-report/**/*.synctex.gz
-report/**/*.fls
-report/**/*.fdb_latexmk

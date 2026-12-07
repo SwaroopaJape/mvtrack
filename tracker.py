@@ -617,7 +617,7 @@ def save_csv(rows, path):
 
 
 def latex_booktabs(rows, columns, path, caption, label, lower_better=('IDsw',)):
-  """Write a booktabs table (sn-jnl). columns: [(key, header, fmt)]; the best value per numeric column is
+  """Write a LaTeX booktabs table. columns: [(key, header, fmt)]; the best value per numeric column is
   bold (highest, or lowest for keys in lower_better)."""
   best = {}
   for key, _, fmt in columns:

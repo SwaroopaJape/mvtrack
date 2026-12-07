@@ -1,4 +1,4 @@
-# Notes (for the Methods section)
+# Method notes
 
 ## Geometry
 
